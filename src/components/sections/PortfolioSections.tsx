@@ -16,7 +16,7 @@ const cards: PortfolioCard[] = [
     title: "FULL STACK DEVELOPMENT",
     description: "Complete, dynamic web applications.",
     tags: ["Web Apps", "API Design", "Cloud DB"],
-    href: "#fullstack",
+    href: "#unipool",
     cta: "Explore Section",
     icon: (
       <svg width="40" height="40" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -36,7 +36,7 @@ const cards: PortfolioCard[] = [
     title: "AI & ML PROJECTS",
     description: "Intelligent systems and predictive models.",
     tags: ["Machine Learning", "Data Science", "Neural Nets"],
-    href: "#aiml",
+    href: "#lumo-assistant",
     cta: "Explore Section",
     icon: (
       <svg width="40" height="40" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -59,7 +59,7 @@ const cards: PortfolioCard[] = [
     title: "SYSTEM PROJECTS",
     description: "Core architecture, scalability, and performance.",
     tags: ["Systems Design", "Cloud Infra", "Distributed"],
-    href: "#systems",
+    href: "#distributed-pagerank",
     cta: "Explore Section",
     icon: (
       <svg width="40" height="40" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -118,20 +118,20 @@ export default function PortfolioSections() {
       <div className="section-container relative z-10">
         {/* ── Section Header ── */}
         <motion.div
-          className="mb-14 sm:mb-18 max-w-2xl"
+          className="mx-auto mb-14 max-w-2xl text-center sm:mb-16"
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-60px" }}
           transition={{ duration: 0.6 }}
         >
           {/* Eyebrow */}
-          <div className="flex items-center gap-3 mb-5">
+          <div className="flex items-center justify-center gap-3 mb-5">
             <div className="w-8 h-px" style={{ background: "#64748b" }} />
             <span
               className="text-[11px] font-mono tracking-[0.2em] uppercase"
               style={{ color: "#64748b" }}
             >
-              Application Layer
+              Focus Areas
             </span>
           </div>
 

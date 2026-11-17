@@ -5,10 +5,10 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const navItems = [
   { label: "Home", href: "#hero" },
-  { label: "Projects", href: "#portfolio-sections" },
-  { label: "Web Systems", href: "#fullstack" },
-  { label: "AI Systems", href: "#aiml" },
-  { label: "Systems", href: "#systems" },
+  { label: "Projects", href: "#projects" },
+  { label: "Studies", href: "#technical-studies" },
+  { label: "Workflow", href: "#deployment" },
+  { label: "Experience", href: "#experience" },
   { label: "Contact", href: "#contact" },
 ];
 
@@ -107,7 +107,7 @@ export default function Navbar() {
         </a>
 
         {/* ── Center: Navigation Links ── */}
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-1">
           {navItems.map((item) => {
             const isActive = activeSection === item.href;
             return (
@@ -115,7 +115,7 @@ export default function Navbar() {
                 key={item.href}
                 href={item.href}
                 id={`nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                className="relative px-9 py-3 rounded-xl text-[15px] font-medium tracking-wide transition-all duration-300"
+                className="relative px-4 py-2 rounded-xl text-sm font-medium tracking-wide transition-all duration-300"
                 style={{
                   color: isActive ? "#f1f5f9" : "#64748b",
                 }}
@@ -158,6 +158,7 @@ export default function Navbar() {
         {/* ── Right: CTA Button ── */}
         <a
           href="/Muhammad_Khizer_Resume.pdf"
+                download="Muhammad_Khizer_Resume.pdf"
           target="_blank"
           rel="noopener noreferrer"
           id="nav-cta-cv"
@@ -257,8 +258,8 @@ export default function Navbar() {
       {/* MOBILE — Floating glass button + dropdown          */}
       {/* ═══════════════════════════════════════════════════ */}
       <motion.div
-        className="fixed top-4 z-50 md:hidden flex items-center justify-between px-4"
-        style={{ width: "min(92vw, 400px)", left: "50%", transform: "translateX(-50%)" }}
+        className="fixed inset-x-0 top-4 z-50 mx-auto md:hidden flex items-center justify-between px-4"
+        style={{ width: "min(92vw, 400px)" }}
         initial={{ y: -40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ delay: 0.3, duration: 0.6 }}
@@ -322,10 +323,9 @@ export default function Navbar() {
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
-            className="fixed top-[72px] left-1/2 z-50 md:hidden flex flex-col gap-0.5 p-2.5 rounded-2xl"
+            className="fixed inset-x-0 top-[72px] z-50 mx-auto md:hidden flex flex-col gap-0.5 p-2.5 rounded-2xl"
             style={{
               width: "min(92vw, 400px)",
-              transform: "translateX(-50%)",
               background: "rgba(8, 10, 16, 0.9)",
               backdropFilter: "blur(28px)",
               WebkitBackdropFilter: "blur(28px)",
@@ -361,6 +361,7 @@ export default function Navbar() {
             {/* Mobile CV button */}
             <a
               href="/Muhammad_Khizer_Resume.pdf"
+                download="Muhammad_Khizer_Resume.pdf"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileOpen(false)}

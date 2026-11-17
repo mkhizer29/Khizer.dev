@@ -2,14 +2,15 @@
 
 import SectionHeading from "@/components/ui/SectionHeading";
 import { motion } from "framer-motion";
+import { Code2, GitBranch, Hammer, FlaskConical, Rocket, Activity } from "lucide-react";
 
 const pipelineSteps = [
-  { label: "Code", icon: "💻", color: "#00e5ff" },
-  { label: "GitHub", icon: "🔀", color: "#8a8a9a" },
-  { label: "Build", icon: "🔧", color: "#00ff88" },
-  { label: "Test", icon: "🧪", color: "#a855f7" },
-  { label: "Deploy", icon: "🚀", color: "#00e5ff" },
-  { label: "Monitor", icon: "📊", color: "#00ff88" },
+  { label: "Code", Icon: Code2, color: "#00e5ff" },
+  { label: "GitHub", Icon: GitBranch, color: "#94a3b8" },
+  { label: "Build", Icon: Hammer, color: "#00ff88" },
+  { label: "Test", Icon: FlaskConical, color: "#a855f7" },
+  { label: "Deploy", Icon: Rocket, color: "#00e5ff" },
+  { label: "Monitor", Icon: Activity, color: "#00ff88" },
 ];
 
 const tools = [
@@ -35,6 +36,7 @@ export default function DeploymentSection() {
           title="ENGINEERING WORKFLOW"
           subtitle="DevOps & Infrastructure"
           accentColor="#00ff88"
+          align="center"
         />
 
         {/* Pipeline animation */}
@@ -45,7 +47,7 @@ export default function DeploymentSection() {
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
         >
-          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-2">
+          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {pipelineSteps.map((step, i) => (
               <motion.div
                 key={step.label}
@@ -63,7 +65,7 @@ export default function DeploymentSection() {
                     border: `1px solid ${step.color}20`,
                   }}
                 >
-                  <span className="text-2xl">{step.icon}</span>
+                  <step.Icon size={22} style={{ color: step.color }} />
                   <span
                     className="text-xs font-mono tracking-wider font-medium"
                     style={{ color: step.color }}

@@ -49,9 +49,10 @@ export default function ExperienceSection() {
           title="EXPERIENCE & LEADERSHIP"
           subtitle="Timeline"
           accentColor="#00e5ff"
+          align="center"
         />
 
-        <div className="relative">
+        <div className="relative mx-auto max-w-4xl">
           {/* Timeline line */}
           <div
             className="absolute left-4 sm:left-8 top-0 bottom-0 w-px"

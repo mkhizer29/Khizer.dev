@@ -32,26 +32,39 @@
   --spacing-section: 6rem;
 }
 
-/* ── Base resets ── */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* ── Base resets ──
+   Must live inside @layer base: unlayered rules beat Tailwind v4 utilities,
+   which previously disabled every padding/margin utility on the site.
+   (Tailwind's preflight already zeroes margin/padding.) */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+  }
+
+  body {
+    font-family: var(--font-body);
+    background-color: var(--color-bg-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
-html {
-  scroll-behavior: smooth;
-  background-color: var(--color-bg-primary);
-  color: var(--color-text-primary);
-}
-
-body {
-  font-family: var(--font-body);
-  background-color: var(--color-bg-primary);
-  min-height: 100vh;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ── Dot grid background ── */
@@ -80,6 +93,7 @@ body::before {
   background: rgba(255, 255, 255, 0.2);
 }
 
+@layer components {
 /* ── Glass panel utility ── */
 .glass-panel {
   background: var(--color-bg-glass);
@@ -105,6 +119,7 @@ body::before {
   max-width: 1280px;
   margin: 0 auto;
   padding: 0 1.5rem;
+}
 }
 
 /* ── Selection color ── */

@@ -45,6 +45,10 @@ export interface Project {
 
   // ── New detailed fields for "Projects" ──
   showcaseType?: ShowcaseType;
+  /** Showcase image under /public (e.g. "/projects/unipool.svg") */
+  image?: string;
+  /** Device frame used to present the image */
+  device?: "desktop" | "mobile";
   about?: {
     problem: string;
     solution: string;
@@ -72,6 +76,8 @@ export const projects: Project[] = [
   {
     slug: "unipool",
     type: "project",
+    image: "/projects/unipool.svg",
+    device: "mobile",
     showcaseType: "app-window",
     title: "UniPool",
     tagline: "University Carpooling Platform",
@@ -124,6 +130,8 @@ export const projects: Project[] = [
   {
     slug: "share",
     type: "project",
+    image: "/projects/share.svg",
+    device: "desktop",
     showcaseType: "app-window",
     title: "S.H.A.R.E",
     tagline: "Mental Health SaaS Platform",
@@ -174,12 +182,14 @@ export const projects: Project[] = [
   {
     slug: "lumo-assistant",
     type: "project",
+    image: "/projects/lumo-assistant.svg",
+    device: "desktop",
     showcaseType: "app-window",
     title: "Lumo Assistant",
     tagline: "AI Academic RAG Chatbot Platform",
     description: "AI academic assistant where students select subject-specific chatbots and receive cited answers from curated textbooks and lecture notes.",
     domains: ["ai-systems", "product-builds", "secure-engineering"],
-    category: "fullstack",
+    category: "ai-ml",
     colors: {
       primary: "#00e5ff",
       secondary: "#0891b2",
@@ -224,6 +234,8 @@ export const projects: Project[] = [
   {
     slug: "lost-and-found",
     type: "project",
+    image: "/projects/lost-and-found.svg",
+    device: "desktop",
     showcaseType: "app-window",
     title: "Campus Lost & Found",
     tagline: "Item Management System",
@@ -275,6 +287,8 @@ export const projects: Project[] = [
   {
     slug: "ai-maze-solver",
     type: "project",
+    image: "/projects/ai-maze-solver.svg",
+    device: "desktop",
     showcaseType: "technical-visual",
     title: "AI Maze Solver",
     tagline: "EA vs PSO Pathfinding",
@@ -322,6 +336,8 @@ export const projects: Project[] = [
   {
     slug: "distributed-pagerank",
     type: "project",
+    image: "/projects/distributed-pagerank.svg",
+    device: "desktop",
     showcaseType: "technical-visual",
     title: "Distributed PageRank",
     tagline: "Web Crawler & Parallel PageRank Engine",
@@ -473,6 +489,12 @@ export const projects: Project[] = [
 ];
 
 // ── Helper functions ──────────────────────────────────
+
+export const categoryLabels: Record<ProjectCategory, string> = {
+  fullstack: "Full-Stack",
+  "ai-ml": "AI / ML",
+  systems: "Systems",
+};
 
 export function getFeaturedProjects(): Project[] {
   return projects.filter((p) => p.featured);

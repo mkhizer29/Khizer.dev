@@ -533,6 +533,15 @@ function Scene({
   const currentRotation = useRef(initialRot);
   const isRotating = useRef(false);
 
+  // Keep rotation in sync with activeIndex, whatever changed it (card or nav dot)
+  useEffect(() => {
+    const target = -activeIndex * ((Math.PI * 2) / 3);
+    if (target !== targetRotation.current) {
+      isRotating.current = true;
+      targetRotation.current = target;
+    }
+  }, [activeIndex]);
+
   const handleHover = useCallback(
     (index: number) => {
       // Ignore hovers while a rotation is still animating

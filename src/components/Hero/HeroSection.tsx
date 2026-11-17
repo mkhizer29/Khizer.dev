@@ -100,7 +100,7 @@ export default function HeroSection() {
             {/* CTA Buttons — premium, cohesive with monochrome */}
             <motion.div custom={4} variants={fadeUp} className="flex flex-wrap gap-3 mt-1">
               <a
-                href="#portfolio-sections"
+                href="#projects"
                 id="cta-view-projects"
                 className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-lg text-sm font-medium tracking-wide transition-all duration-300 hover:scale-[1.03]"
                 style={{
@@ -113,7 +113,8 @@ export default function HeroSection() {
                 View Projects
               </a>
               <a
-                href="/Muhammad_Khizer_CV.pdf"
+                href="/Muhammad_Khizer_Resume.pdf"
+                download="Muhammad_Khizer_Resume.pdf"
                 id="cta-download-cv"
                 className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-lg text-sm font-medium tracking-wide transition-all duration-300 hover:scale-[1.03]"
                 style={{

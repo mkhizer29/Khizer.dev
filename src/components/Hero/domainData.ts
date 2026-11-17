@@ -32,7 +32,7 @@ export const domains: Domain[] = [
       { name: "Kaggle ML Competitions", slug: "kaggle-ml" },
       { name: "AI Maze Solver", slug: "ai-maze-solver" },
     ],
-    sectionId: "aiml",
+    sectionId: "lumo-assistant",
   },
   {
     id: "web-systems",
@@ -47,7 +47,7 @@ export const domains: Domain[] = [
       { name: "S.H.A.R.E", slug: "share" },
       { name: "Campus Lost & Found", slug: "lost-and-found" },
     ],
-    sectionId: "fullstack",
+    sectionId: "unipool",
   },
   {
     id: "secure-systems",
@@ -62,6 +62,6 @@ export const domains: Domain[] = [
       { name: "xv6 MLFQ Scheduler", slug: "xv6-mlfq" },
       { name: "Bitcoin Node / Solidity Banking", slug: "bitcoin-node" },
     ],
-    sectionId: "systems",
+    sectionId: "distributed-pagerank",
   },
 ];

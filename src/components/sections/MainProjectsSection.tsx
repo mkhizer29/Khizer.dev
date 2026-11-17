@@ -2,48 +2,94 @@
 
 import { motion } from "framer-motion";
 import { projects } from "@/data/projects";
-import ProjectDetail from "@/components/ui/ProjectDetail";
+import ProjectCaseStudy from "@/components/ui/ProjectCaseStudy";
 
 export default function MainProjectsSection() {
   const mainProjects = projects.filter((p) => p.type === "project");
-
   if (mainProjects.length === 0) return null;
 
   return (
-    <section
-      id="projects"
-      className="relative border-t border-white/5 bg-[#080A0F]"
-      style={{ paddingTop: '6rem', paddingBottom: '8rem' }}
-    >
-      <div className="w-full px-4 sm:px-8 md:px-16 lg:px-24 xl:px-32 relative z-10">
-        {/* Section Header */}
-        <div className="text-center" style={{ marginBottom: '8rem' }}>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className="flex flex-col items-center"
-          >
-            <span className="text-[#6FA8DC] font-mono text-base md:text-lg tracking-[0.2em] uppercase mb-4 block">
-              Selected Work
-            </span>
-            <h2 className="text-6xl md:text-8xl font-bold tracking-widest text-white mb-6" style={{ fontFamily: "var(--font-display)" }}>
-              PROJECTS
-            </h2>
-            <p className="text-slate-400 max-w-none text-lg leading-8 text-center">
-              Detailed case studies of full-stack platforms, AI systems, and distributed architectures.
-            </p>
-          </motion.div>
-        </div>
+    <section id="projects" className="relative overflow-hidden border-t border-white/5 bg-[#07080d] py-24 sm:py-32">
+      {/* Background grid + glow */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.35]"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)",
+          backgroundSize: "64px 64px",
+          maskImage: "radial-gradient(ellipse 70% 40% at 50% 0%, black, transparent)",
+          WebkitMaskImage: "radial-gradient(ellipse 70% 40% at 50% 0%, black, transparent)",
+        }}
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-[#6FA8DC]/10 blur-[140px]"
+      />
 
-        {/* Projects List */}
-        <div className="flex flex-col">
+      <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
+        {/* ── Header ── */}
+        <motion.header
+          className="mx-auto mb-14 max-w-3xl text-center sm:mb-16"
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.7 }}
+        >
+          <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 font-mono text-xs uppercase tracking-[0.2em] text-[#6FA8DC]">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#6FA8DC]" />
+            Selected work
+          </span>
+          <h2
+            className="mb-5 bg-gradient-to-b from-white to-slate-400 bg-clip-text text-6xl tracking-wider text-transparent sm:text-7xl md:text-8xl"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Projects
+          </h2>
+          <p className="text-lg leading-relaxed text-slate-400">
+            In-depth case studies of full-stack platforms, AI systems and distributed architectures:
+            the problem, the build, and what I learned.
+          </p>
+        </motion.header>
+
+        {/* ── Project index ── */}
+        <motion.nav
+          aria-label="Project index"
+          className="mb-16 flex flex-wrap justify-center gap-2 sm:mb-20"
+          initial={{ opacity: 0 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+        >
+          {mainProjects.map((p, i) => (
+            <a
+              key={p.slug}
+              href={`#${p.slug}`}
+              className="group inline-flex items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.02] px-4 py-2 text-sm text-slate-400 transition-all duration-300 hover:-translate-y-0.5 hover:border-white/20 hover:text-white"
+            >
+              <span className="font-mono text-[11px] text-slate-600 group-hover:text-slate-400">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ background: p.colors.primary, boxShadow: `0 0 8px ${p.colors.primary}` }}
+              />
+              {p.title}
+            </a>
+          ))}
+        </motion.nav>
+
+        {/* ── Case studies ── */}
+        <div className="flex flex-col gap-10 sm:gap-14">
           {mainProjects.map((project, idx) => (
-            <ProjectDetail key={project.slug} project={project} index={idx} />
+            <ProjectCaseStudy
+              key={project.slug}
+              project={project}
+              index={idx}
+              total={mainProjects.length}
+            />
           ))}
         </div>
-
       </div>
     </section>
   );
