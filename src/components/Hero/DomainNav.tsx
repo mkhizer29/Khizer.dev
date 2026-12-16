@@ -10,13 +10,30 @@ export default function DomainNav({
   activeIndex: number;
   setActiveIndex: (i: number) => void;
 }) {
+  // Left / right arrows move between domains, like a tab strip.
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (activeIndex + step + domains.length) % domains.length;
+    setActiveIndex(next);
+    document.getElementById(`domain-nav-${domains[next].id}`)?.focus();
+  };
+
   return (
-    <div className="flex justify-center gap-3 sm:gap-8 mt-4 whitespace-nowrap">
+    <div
+      role="group"
+      aria-label="Project domains"
+      onKeyDown={onKeyDown}
+      className="flex justify-center gap-3 sm:gap-8 mt-4 whitespace-nowrap"
+    >
       {domains.map((domain, i) => (
         <button
           key={domain.id}
+          type="button"
           onClick={() => setActiveIndex(i)}
-          className="flex items-center gap-2.5 transition-all duration-500 group"
+          aria-controls="domain-panel"
+          className="hero-focus flex items-center gap-2.5 transition-all duration-500 group"
           style={{
             opacity: i === activeIndex ? 1 : 0.4,
             transform: i === activeIndex ? "scale(1.05)" : "scale(1)",
@@ -25,6 +42,7 @@ export default function DomainNav({
           aria-pressed={i === activeIndex}
         >
           <span
+            aria-hidden="true"
             className="w-2.5 h-2.5 rounded-full transition-all duration-500"
             style={{
               backgroundColor: domain.color,

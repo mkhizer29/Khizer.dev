@@ -201,3 +201,119 @@ export function pointPose(p: Pose) {
   set(p, "shL", 0, -0.45, 1.62);
   set(p, "elL", -0.08);
 }
+
+// ── EMOTES — fidgets when the visitor sits still, reactions to a click ──
+// Each emote lists the joints it drives; `t` is seconds since it started.
+
+export type Emote = "watch" | "stretch" | "look" | "thumbs" | "shrug" | "hop";
+
+const UPPER = ["spine", "neck", "head", "shL", "elL", "shR", "elR"] as const;
+const LEGS = ["hipL", "knL", "ankL", "hipR", "knR", "ankR"] as const;
+
+export const EMOTE_JOINTS: Record<Emote, readonly Joint[]> = {
+  watch: ["spine", "neck", "head", "shL", "elL"],
+  stretch: UPPER,
+  look: ["neck", "head", "spine"],
+  thumbs: ["spine", "head", "shL", "elL"],
+  shrug: UPPER,
+  hop: [...UPPER, ...LEGS],
+};
+
+/** Which hands come out of the pockets for each emote. */
+export const EMOTE_HANDS: Record<Emote, { L: boolean; R: boolean }> = {
+  watch: { L: true, R: false },
+  stretch: { L: true, R: true },
+  look: { L: false, R: false },
+  thumbs: { L: true, R: false },
+  shrug: { L: true, R: true },
+  hop: { L: true, R: true },
+};
+
+/** Duration of the hop's crouch → air → land curve, in seconds. */
+export const HOP = { crouch: 0.16, air: 0.38, land: 0.16 };
+
+/** Knee bend for the hop: dip before take-off and again on landing. */
+function hopCrouch(t: number) {
+  const { crouch, air, land } = HOP;
+  if (t < crouch) return smooth(t / crouch);
+  if (t < crouch + air) return 1 - smooth(Math.min(1, (t - crouch) / 0.1));
+  const tl = t - crouch - air;
+  if (tl < land) return Math.sin((tl / land) * Math.PI) * 0.8;
+  return 0;
+}
+
+export function emotePose(p: Pose, e: Emote, t: number) {
+  p.fill(0);
+  switch (e) {
+    case "watch":
+      // Left forearm across the chest (shoulder Y swings the bent forearm
+      // inwards), head dipped toward the wrist.
+      set(p, "spine", 0.06, 0.08, 0);
+      set(p, "neck", 0.2, 0.12);
+      set(p, "head", 0.3, 0.2, 0.05);
+      set(p, "shL", -0.45, -1.0, 0.18);
+      set(p, "elL", -1.75);
+      break;
+    case "stretch": {
+      const lean = Math.sin(t * 1.3) * 0.09;
+      set(p, "spine", -0.12, 0, lean);
+      set(p, "neck", -0.12);
+      set(p, "head", -0.15);
+      set(p, "shL", -0.1, 0, 2.85);
+      set(p, "elL", 0, 0, 0.35);
+      set(p, "shR", -0.1, 0, -2.85);
+      set(p, "elR", 0, 0, -0.35);
+      break;
+    }
+    case "look": {
+      // Glance left, then right, then settle.
+      const s = Math.sin(t * 1.5) * Math.min(1, t * 2);
+      set(p, "spine", 0, s * 0.12);
+      set(p, "neck", 0.02, s * 0.3);
+      set(p, "head", -0.05, s * 0.55);
+      break;
+    }
+    case "thumbs":
+      set(p, "spine", 0.02, 0.12, -0.03);
+      set(p, "head", 0, 0.1, 0.12);
+      set(p, "shL", -1.2 + Math.sin(t * 7) * 0.05, -0.25, 0.2);
+      set(p, "elL", -1.25);
+      break;
+    case "shrug": {
+      const lift = 0.5 + 0.5 * Math.sin(t * 5);
+      set(p, "spine", -0.04, 0, 0);
+      set(p, "neck", -0.05);
+      set(p, "head", 0.02, 0, 0.22);
+      // Elbows tucked by the sides, forearms out and forward, palms up.
+      set(p, "shL", 0.28, 0.8, 0.18 + lift * 0.06);
+      set(p, "elL", -1.55);
+      set(p, "shR", 0.28, -0.8, -0.18 - lift * 0.06);
+      set(p, "elR", -1.55);
+      break;
+    }
+    case "hop": {
+      const c = hopCrouch(t);
+      set(p, "spine", 0.15 * c - 0.05, 0, 0);
+      set(p, "neck", -0.1);
+      set(p, "head", -0.12);
+      set(p, "shL", -0.25, 0, 2.55);
+      set(p, "elL", 0, 0, 0.55);
+      set(p, "shR", -0.25, 0, -2.55);
+      set(p, "elR", 0, 0, -0.55);
+      set(p, "hipL", -0.55 * c);
+      set(p, "knL", 1.1 * c);
+      set(p, "ankL", -0.5 * c);
+      set(p, "hipR", -0.55 * c);
+      set(p, "knR", 1.1 * c);
+      set(p, "ankR", -0.5 * c);
+      p[ROOT] = -0.16 * c;
+      break;
+    }
+  }
+}
+
+/** Like blendJoints, plus the hips' vertical offset. */
+export function blendRoot(out: Pose, b: Pose, t: number) {
+  if (t <= 0) return;
+  out[ROOT] += (b[ROOT] - out[ROOT]) * t;
+}

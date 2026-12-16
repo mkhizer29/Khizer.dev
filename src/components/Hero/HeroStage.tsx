@@ -7,7 +7,7 @@
 // landing brings the carousel up out of the floor.
 // ═══════════════════════════════════════════════════════
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
@@ -24,7 +24,9 @@ import {
   useDirector,
   type AvatarState,
   type Director,
+  type SpeechLine,
 } from "./director";
+import type { Emote } from "./avatarPoses";
 
 const CAMERA_Z = 8;
 const FOV = 42;
@@ -37,29 +39,48 @@ type IntroMode = "full" | "short" | "none";
 // ERROR BOUNDARY
 // ═══════════════════════════════════════════════════════
 
+/** If the 3D scene throws, hand over to the static card (see HeroSection). */
 class CanvasErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+  { children: React.ReactNode; onError: () => void },
   { hasError: boolean }
 > {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
+  state = { hasError: false };
   static getDerivedStateFromError() {
     return { hasError: true };
   }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="w-full h-full flex items-center justify-center">
-          <p className="text-sm font-mono" style={{ color: "#55556a" }}>
-            3D Engine unavailable
-          </p>
-        </div>
-      );
-    }
-    return this.props.children;
+  componentDidCatch(error: unknown) {
+    console.warn("3D hero failed, showing the static version instead:", error);
+    this.props.onError();
   }
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
+
+/**
+ * The GPU can drop the WebGL context (driver reset, too many tabs, the
+ * laptop switching GPUs). Three.js restores it by itself when it can; if it
+ * hasn't come back within a few seconds, give up and show the static card.
+ */
+function ContextLossGuard({ onFail }: { onFail: () => void }) {
+  const { gl } = useThree();
+  useEffect(() => {
+    const canvas = gl.domElement;
+    let timer = 0;
+    const lost = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(onFail, 3000);
+    };
+    const restored = () => window.clearTimeout(timer);
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
+    return () => {
+      window.clearTimeout(timer);
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [gl, onFail]);
+  return null;
 }
 
 // ═══════════════════════════════════════════════════════
@@ -81,6 +102,10 @@ function CameraRig() {
   }, []);
 
   useFrame((_, delta) => {
+    if (d.reduced) {
+      camera.lookAt(0, 0, 0);
+      return;
+    }
     camera.position.x = THREE.MathUtils.lerp(camera.position.x, mouse.current.x * 0.4, delta * 2);
     camera.position.y = THREE.MathUtils.lerp(
       camera.position.y,
@@ -120,8 +145,9 @@ function AmbientParticles() {
     return geo;
   }, [count]);
 
+  const d = useDirector();
   useFrame((state) => {
-    if (!pointsRef.current) return;
+    if (!pointsRef.current || d.reduced) return;
     pointsRef.current.rotation.y = state.clock.elapsedTime * 0.015;
   });
 
@@ -583,6 +609,15 @@ function placeHome(d: Director) {
   d.jumpT = 0;
 }
 
+/** Wave hello, introduce yourself, then nudge toward the domains. */
+function greet(d: Director) {
+  d.wave({ interrupt: true });
+  d.say("Hey, I'm Khizer 👋", 3);
+  setTimeout(() => {
+    if (!d.speech) d.say("Pick a domain to explore my work", 3.2);
+  }, 3400);
+}
+
 /** Where everything sits before the intro starts (while the stage warms up). */
 function setStartState(d: Director, mode: IntroMode) {
   if (mode === "none") return;
@@ -610,6 +645,7 @@ function Intro({ mode, ready }: { mode: IntroMode; ready: boolean }) {
       d.reveal = 1.1;
       d.introDone = true;
       removeSkip();
+      greet(d);
     };
     const skipEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
     const removeSkip = () => skipEvents.forEach((e) => window.removeEventListener(e, finish));
@@ -628,7 +664,7 @@ function Intro({ mode, ready }: { mode: IntroMode; ready: boolean }) {
       tl.to(d, { riseT: 1, duration: 1.0, ease: "power2.out" }, 0.15).call(
         () => {
           d.introDone = true;
-          d.wave();
+          greet(d);
         },
         [],
         0.9
@@ -696,8 +732,8 @@ function Intro({ mode, ready }: { mode: IntroMode; ready: boolean }) {
       .call(
         () => {
           d.introDone = true;
-          d.wave();
           removeSkip();
+          greet(d);
         },
         [],
         3.25
@@ -713,7 +749,13 @@ function Intro({ mode, ready }: { mode: IntroMode; ready: boolean }) {
   return null;
 }
 
-/** Point at the new card whenever the visitor switches domain. */
+const DOMAIN_LINES: Record<string, string> = {
+  "ai-systems": "My AI & ML work →",
+  "web-systems": "Full-stack products I've built →",
+  "secure-systems": "Security-focused builds →",
+};
+
+/** Point at the new card and say a line whenever the visitor switches domain. */
 function DomainReactions({ activeIndex }: { activeIndex: number }) {
   const d = useDirector();
   const first = useRef(true);
@@ -722,14 +764,150 @@ function DomainReactions({ activeIndex }: { activeIndex: number }) {
       first.current = false;
       return;
     }
-    if (d.introDone) d.point();
+    if (!d.introDone) return;
+    d.point();
+    // Speak once the cards have swung round, so the bubble doesn't float
+    // over a card passing in front of the avatar.
+    const line = DOMAIN_LINES[domains[activeIndex].id];
+    const id = window.setTimeout(() => line && d.say(line, 2.6), 450);
+    return () => window.clearTimeout(id);
   }, [activeIndex, d]);
   return null;
 }
 
 // ═══════════════════════════════════════════════════════
+// PERSONALITY — little things that make the avatar feel alive:
+//   • fidgets (look around, stretch, check the watch) when the visitor
+//     has been still for a while
+//   • a goodbye wave when they scroll away, a welcome back on return
+// ═══════════════════════════════════════════════════════
+
+const FIDGETS: { emote: Emote; hold: number }[] = [
+  { emote: "look", hold: 2.6 },
+  { emote: "stretch", hold: 1.3 },
+  { emote: "watch", hold: 1.8 },
+];
+const STILL_MS = 7000;
+const FIDGET_GAP_MS = 11000;
+
+function usePersonality(
+  d: Director,
+  wrapper: React.RefObject<HTMLDivElement | null>,
+  inView: boolean
+) {
+  const inViewRef = useRef(inView);
+  useEffect(() => {
+    inViewRef.current = inView;
+  }, [inView]);
+
+  // Fidgets
+  useEffect(() => {
+    let lastActive = performance.now();
+    let lastFidget = 0;
+    let last: Emote | null = null;
+    let saidWatch = false;
+    const bump = () => void (lastActive = performance.now());
+    const events = ["pointermove", "pointerdown", "wheel", "keydown", "touchstart", "scroll"] as const;
+    events.forEach((e) => window.addEventListener(e, bump, { passive: true }));
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      // The "sitting still" clock only starts once the intro is over.
+      if (!d.introDone || d.speech) lastActive = Math.max(lastActive, now - STILL_MS + 4000);
+      if (!d.introDone || !inViewRef.current || document.hidden) return;
+      if (now - lastActive < STILL_MS || now - lastFidget < FIDGET_GAP_MS) return;
+      const options = FIDGETS.filter((f) => f.emote !== last);
+      const f = options[Math.floor(Math.random() * options.length)];
+      if (!d.doEmote(f.emote, { hold: f.hold, cooldown: 0 })) return;
+      lastFidget = now;
+      last = f.emote;
+      if (f.emote === "watch" && !saidWatch) {
+        saidWatch = true;
+        d.say("Take your time, I'll wait ⌚", 2.6);
+      }
+    }, 1000);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, bump));
+      window.clearInterval(id);
+    };
+  }, [d]);
+
+  // Goodbye / welcome back
+  useEffect(() => {
+    let frame = 0;
+    let left = false;
+    const check = () => {
+      frame = 0;
+      const el = wrapper.current;
+      if (!el || !d.introDone) return;
+      const r = el.getBoundingClientRect();
+      const gone = -r.top / Math.max(1, r.height);
+      if (!left && gone > 0.22) {
+        left = true;
+        d.wave({ interrupt: true });
+        d.say("See you down there 👇", 2.2);
+      } else if (left && gone < 0.04) {
+        left = false;
+        d.wave({ interrupt: true });
+        d.say("Welcome back 👋", 2.4);
+      }
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [d, wrapper]);
+}
+
+// ═══════════════════════════════════════════════════════
+// SPEECH BUBBLE — HTML over the canvas. The avatar moves the anchor every
+// frame (transform only); React only re-renders when the line changes.
+// ═══════════════════════════════════════════════════════
+
+function SpeechBubble({ director }: { director: Director }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [line, setLine] = useState<SpeechLine | null>(null);
+  const [last, setLast] = useState<SpeechLine | null>(null);
+
+  useEffect(() => {
+    director.bubbleEl = anchor.current;
+    const off = director.subscribeSpeech((s) => {
+      setLine(s);
+      if (s) setLast(s);
+    });
+    return () => {
+      off();
+      director.bubbleEl = null;
+    };
+  }, [director]);
+
+  const shown = line ?? last;
+  return (
+    <div ref={anchor} className="speech-anchor" style={{ transform: "translate3d(-9999px, 0, 0)" }}>
+      {shown && (
+        <div
+          key={line ? shown.id : `${shown.id}-out`}
+          className={`speech-bubble ${line ? "bubble-in" : "bubble-out"}`}
+        >
+          {shown.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
 // STAGE
 // ═══════════════════════════════════════════════════════
+
+/** Few cores or little memory: start at a lower render resolution. */
+function isLowEnd() {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+}
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -750,11 +928,14 @@ export default function HeroStage({
   anchorRef,
   activeIndex,
   setActiveIndex,
+  onFail,
 }: {
   mode: "desktop" | "mobile";
   anchorRef: React.RefObject<HTMLElement | null>;
   activeIndex: number;
   setActiveIndex: (i: number) => void;
+  /** The 3D can't run here after all: show the static card instead. */
+  onFail: () => void;
 }) {
   const mobile = mode === "mobile";
   const [{ director, intro }] = useState(() => {
@@ -765,11 +946,32 @@ export default function HeroStage({
     return { director, intro };
   });
   const [ready, setReady] = useState(false);
-  // Render resolution: the screen's own pixel ratio (capped at 1.5), dropping
-  // to 1 if the device can't keep up. Rendering sharper than the screen
-  // only burns GPU time.
-  const [maxDpr] = useState(() => Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.5));
-  const [dpr, setDpr] = useState(maxDpr);
+  // Quality steps down while the device can't keep up, and back up when it
+  // can: 0 = the screen's own sharpness (capped at 1.5x), 1 = 1x,
+  // 2 = 0.75x with the background particles off. Rendering sharper than the
+  // screen only burns GPU time. Low-end devices start one step down.
+  const [{ maxDpr, startTier }] = useState(() => ({
+    maxDpr: Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.5),
+    startTier: isLowEnd() ? 1 : 0,
+  }));
+  const [tier, setTier] = useState(startTier);
+  const dpr = [maxDpr, 1, 0.75][tier];
+  // Each quality change resizes the canvas, which costs a frame or two, so
+  // a device sitting on the edge could bounce between steps forever. After a
+  // few real changes, stay where we are.
+  const tierRef = useRef(startTier);
+  const tierChanges = useRef(0);
+  const stepQuality = useCallback(
+    (dir: 1 | -1) => {
+      if (tierChanges.current >= 4) return;
+      const next = Math.min(2, Math.max(startTier, tierRef.current + dir));
+      if (next === tierRef.current) return;
+      tierRef.current = next;
+      tierChanges.current++;
+      setTier(next);
+    },
+    [startTier]
+  );
 
   const wrapper = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(true);
@@ -791,6 +993,8 @@ export default function HeroStage({
     return () => io.disconnect();
   }, []);
 
+  usePersonality(director, wrapper, inView);
+
   const onDomainClick = (domain: Domain) => {
     document.getElementById(domain.sectionId)?.scrollIntoView({ behavior: "smooth" });
   };
@@ -800,8 +1004,8 @@ export default function HeroStage({
   }
 
   return (
-    <div ref={wrapper} className="w-full h-full" aria-hidden="true">
-      <CanvasErrorBoundary>
+    <div ref={wrapper} className="relative w-full h-full" aria-hidden="true">
+      <CanvasErrorBoundary onError={onFail}>
         <Canvas
           camera={{ position: [0, 0.3, CAMERA_Z], fov: FOV }}
           dpr={dpr}
@@ -810,16 +1014,19 @@ export default function HeroStage({
           style={{ background: "transparent" }}
         >
           <DirectorContext.Provider value={director}>
-            <PerformanceMonitor
-              onDecline={() => setDpr(1)}
-              onIncline={() => setDpr(maxDpr)}
-              flipflops={3}
-              onFallback={() => setDpr(1)}
-            />
+            {/* Judged only after the warm-up: shader compiling is slow by
+                design and says nothing about how the scene runs. */}
+            {ready && (
+              <PerformanceMonitor
+                onDecline={() => stepQuality(1)}
+                onIncline={() => stepQuality(-1)}
+              />
+            )}
+            <ContextLossGuard onFail={onFail} />
             <fog attach="fog" args={["#0a0a0f", 10, 24]} />
             <Lights activeIndex={activeIndex} />
             <CameraRig />
-            <AmbientParticles />
+            {tier < 2 && <AmbientParticles />}
             <StageLayout anchorRef={anchorRef}>
               <Floor />
               <CarouselRig
@@ -838,6 +1045,7 @@ export default function HeroStage({
           </DirectorContext.Provider>
         </Canvas>
       </CanvasErrorBoundary>
+      <SpeechBubble director={director} />
     </div>
   );
 }
@@ -845,6 +1053,7 @@ export default function HeroStage({
 // ═══════════════════════════════════════════════════════
 // AVATAR LAB — dev view for tuning the character: add ?avatar to the URL.
 //   ?avatar=idle|run|air|land   &gesture=wave|point   &j=0.5   &yaw=0.4   &view=head   &reveal=0.5
+//   &emote=watch|stretch|look|thumbs|shrug|hop   &t=0.2 (seconds into the emote)
 // Without &yaw the figure turns slowly so it can be checked from all sides.
 // ═══════════════════════════════════════════════════════
 
@@ -861,6 +1070,12 @@ function AvatarLab() {
     d.waveW = q.get("gesture") === "wave" ? 1 : 0;
     d.pointW = q.get("gesture") === "point" ? 1 : 0;
     d.reveal = Number(q.get("reveal") ?? 1.1);
+    const emote = q.get("emote") as Emote | null;
+    if (emote) {
+      d.emote = emote;
+      d.emoteW = 1;
+      d.emoteStart = performance.now() / 1000 - Number(q.get("t") ?? 0.6);
+    }
     const yaw = q.get("yaw");
     d.yaw = yaw === null ? 0 : Number(yaw);
     return { d, spin: yaw === null, head: q.get("view") === "head" };

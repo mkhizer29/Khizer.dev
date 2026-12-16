@@ -4,6 +4,9 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import DomainNav from "./DomainNav";
+import DomainPanel from "./DomainPanel";
+import { domains } from "./domainData";
+import { webglSupport } from "./webgl";
 
 // The 3D stage is client-only and loads after the text is already on screen.
 const HeroStage = dynamic(() => import("./HeroStage"), { ssr: false, loading: () => null });
@@ -34,6 +37,12 @@ export default function HeroSection() {
   // in the right column (the canvas spans the whole hero behind it), on
   // mobile it holds the canvas itself.
   const anchorRef = useRef<HTMLDivElement>(null);
+  // The 3D stage runs only with hardware WebGL, and gives way to a static
+  // card if it crashes or loses its GPU context for good.
+  const [stageFailed, setStageFailed] = useState(false);
+  const show3D = isDesktop !== null && !stageFailed && webglSupport() === "ok";
+  const fallback = isDesktop !== null && !show3D;
+  const domain = domains[activeIndex];
 
   return (
     <section
@@ -51,7 +60,7 @@ export default function HeroSection() {
       />
 
       {/* Desktop: full-bleed 3D stage behind the text */}
-      {isDesktop && (
+      {isDesktop && show3D && (
         <motion.div
           className="absolute inset-0 z-0"
           initial={{ opacity: 0 }}
@@ -64,6 +73,7 @@ export default function HeroSection() {
             anchorRef={anchorRef}
             activeIndex={activeIndex}
             setActiveIndex={setActiveIndex}
+            onFail={() => setStageFailed(true)}
           />
         </motion.div>
       )}
@@ -193,25 +203,30 @@ export default function HeroSection() {
 
           {/* ── Right Column: carousel area + domain switcher ── */}
           <motion.div
-            className="relative w-full h-[500px] lg:h-[600px] flex flex-col"
+            className="relative w-full h-[min(500px,88svh)] lg:h-[600px] flex flex-col"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.2, duration: 0.6 }}
           >
             <div ref={anchorRef} className="relative flex-1 min-h-0 pointer-events-auto lg:pointer-events-none">
-              {isDesktop === false && (
+              {isDesktop === false && show3D && (
                 <HeroStage
                   key="mobile"
                   mode="mobile"
                   anchorRef={anchorRef}
                   activeIndex={activeIndex}
                   setActiveIndex={setActiveIndex}
+                  onFail={() => setStageFailed(true)}
                 />
               )}
+              <DomainPanel domain={domain} variant={fallback ? "card" : "keyboard"} />
             </div>
             <div className="pointer-events-auto">
               <DomainNav activeIndex={activeIndex} setActiveIndex={setActiveIndex} />
             </div>
+            <p className="sr-only" aria-live="polite">
+              {`${domain.label.toLowerCase()}: ${domain.projects.length} projects`}
+            </p>
           </motion.div>
         </div>
       </div>

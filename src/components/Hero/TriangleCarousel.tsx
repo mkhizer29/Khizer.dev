@@ -101,7 +101,6 @@ function DomainCard({
   const textOpacity = isActive ? 1 : 0.4;
   const headingColor = isActive ? "#c8ccd4" : "#55556a";
   const headingShadowColor = isActive ? "#080810" : "#060610";
-  const subtitleColor = isActive ? "#7a7e8a" : "#44445a";
   const descColor = isActive ? "#8a8e9a" : "#44445a";
   const rowBg = isActive ? "#1a1a28" : "#10101c";
   const rowBorderOpacity = isActive ? 0.12 : 0.04;
@@ -364,7 +363,7 @@ function DomainCard({
       )}
 
       {/* Corner accent dot */}
-      <Float speed={1.5} rotationIntensity={0} floatIntensity={0.12}>
+      <Float speed={1.5} rotationIntensity={0} floatIntensity={director.reduced ? 0 : 0.12}>
         <mesh position={[cardW / 2 - 0.14, cardH / 2 - 0.14, cardD / 2 + 0.03]}>
           <circleGeometry args={[0.035, 16]} />
           <meshBasicMaterial
@@ -446,7 +445,7 @@ export function CarouselRig({
   onDomainClick: (domain: Domain) => void;
 }) {
   const targetRotation = useRef(-activeIndex * ((Math.PI * 2) / 3));
-  const currentRotation = useRef(targetRotation.current);
+  const currentRotation = useRef(-activeIndex * ((Math.PI * 2) / 3));
   const isRotating = useRef(false);
 
   // Keep rotation in sync with activeIndex, whatever changed it (card or nav dot)

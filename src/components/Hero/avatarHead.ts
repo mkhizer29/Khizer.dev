@@ -35,7 +35,8 @@ function noseProfile(y: number) {
 
 /** Sculpt one point of the unit sphere into the face shape (unit space). */
 function sculptFace(p: THREE.Vector3, out: THREE.Vector3) {
-  let { x, y, z } = p;
+  let { x, z } = p;
+  const { y } = p;
   const chin = smoothstep(0.05, -1.0, y);
   x *= 1 - 0.2 * chin * chin; // narrow jaw and chin
   if (z < 0) z *= 1 - 0.12 * chin;

@@ -16,6 +16,10 @@ import { buildHairGeometry, buildHeadGeometry, facePoint } from "./avatarHead";
 import {
   airPose,
   blendJoints,
+  blendRoot,
+  EMOTE_HANDS,
+  EMOTE_JOINTS,
+  emotePose,
   idlePose,
   J,
   JOINTS,
@@ -221,6 +225,9 @@ export default function Avatar() {
   // scroll or resize, so moving the mouse never forces a layout.
   const pointer = useRef({ x: 0, y: 0, cx: 0, cy: 0, active: false, moved: false, rectDirty: true });
   const rect = useRef<DOMRect | null>(null);
+  // Don't leave the pointer cursor behind if the stage unmounts mid-hover.
+  useEffect(() => () => void (document.body.style.cursor = ""), []);
+
   useEffect(() => {
     const p = pointer.current;
     const onMove = (e: PointerEvent) => {
@@ -271,6 +278,8 @@ export default function Avatar() {
     pitch: 0,
     lookW: 0,
     pocket: 0,
+    bubbleX: NaN,
+    bubbleY: NaN,
     blinkAt: 2.5,
   });
   const tmp = useMemo(
@@ -283,7 +292,7 @@ export default function Avatar() {
     []
   );
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20);
     const a = anim.current;
     readPointer();
@@ -337,10 +346,19 @@ export default function Avatar() {
       pointPose(overlay);
       blendJoints(out, overlay, d.pointW, POINT_JOINTS);
     }
+    const emote = d.emote;
+    if (emote && d.emoteW > 0) {
+      emotePose(overlay, emote, performance.now() / 1000 - d.emoteStart);
+      blendJoints(out, overlay, d.emoteW, EMOTE_JOINTS[emote]);
+      if (emote === "hop") blendRoot(out, overlay, d.emoteW);
+    }
 
     // Head: follow the cursor in idle, glance at the active card on point.
+    // Emotes that aim the head themselves (watch, look around, stretch)
+    // take it over while they play.
     const idle = d.state === "idle";
-    a.lookW += ((idle ? 1 : 0) - a.lookW) * Math.min(1, dt * 4);
+    const headBusy = emote === "watch" || emote === "look" || emote === "stretch" ? d.emoteW : 0;
+    a.lookW += ((idle ? 1 - headBusy : 0) - a.lookW) * Math.min(1, dt * 8);
     const headGroup = joints.current.head;
     if (headGroup && place.current) {
       headGroup.getWorldPosition(tmp.head);
@@ -380,9 +398,26 @@ export default function Avatar() {
 
     // Hands disappear into the pockets in idle, return for gestures.
     a.pocket += ((idle && a.blendT > 0.6 ? 1 : 0) - a.pocket) * Math.min(1, dt * 10);
-    const lHand = 1 - a.pocket * (1 - Math.max(d.waveW, d.pointW));
+    const hands = emote ? EMOTE_HANDS[emote] : null;
+    const eL = hands?.L ? d.emoteW : 0;
+    const eR = hands?.R ? d.emoteW : 0;
+    const lHand = 1 - a.pocket * (1 - Math.max(d.waveW, d.pointW, eL));
     handL.current?.scale.setScalar(Math.max(0.001, lHand));
-    handR.current?.scale.setScalar(Math.max(0.001, 1 - a.pocket));
+    handR.current?.scale.setScalar(Math.max(0.001, 1 - a.pocket * (1 - eR)));
+
+    // Speech bubble: pin it just above the head, in canvas pixels. Only a
+    // transform is written, so it never triggers layout.
+    const bubble = d.bubbleEl;
+    if (bubble && headGroup) {
+      headGroup.localToWorld(tmp.v.set(0, 0.3, 0)).project(camera);
+      const bx = Math.round((tmp.v.x * 0.5 + 0.5) * state.size.width);
+      const by = Math.round((-tmp.v.y * 0.5 + 0.5) * state.size.height);
+      if (bx !== a.bubbleX || by !== a.bubbleY) {
+        a.bubbleX = bx;
+        a.bubbleY = by;
+        bubble.style.transform = `translate3d(${bx}px, ${by}px, 0)`;
+      }
+    }
 
     // Blink every few seconds
     if (eyes.current) {
@@ -538,7 +573,17 @@ export default function Avatar() {
           geometry={geo.hit}
           material={mat.hit}
           position={[0, 1.08, 0]}
-          onPointerOver={() => d.wave()}
+          onPointerOver={() => {
+            document.body.style.cursor = "pointer";
+            d.wave();
+          }}
+          onPointerOut={() => {
+            document.body.style.cursor = "";
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            d.react();
+          }}
         />
       </group>
 

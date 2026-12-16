@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Bebas_Neue, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import MotionProvider from "@/components/MotionProvider";
+import { SITE_URL } from "./site";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -22,6 +24,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  // Lets the share image and canonical link resolve to full addresses.
+  metadataBase: new URL(SITE_URL),
+  alternates: { canonical: "/" },
   title: "Muhammad Khizer — Software & AI Engineer",
   description:
     "Portfolio of Muhammad Khizer — building AI-powered tools, full-stack SaaS platforms, and secure web systems. Specializing in RAG systems, ML pipelines, and security engineering.",
@@ -43,6 +48,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
   },
+  twitter: { card: "summary_large_image" },
   robots: {
     index: true,
     follow: true,
@@ -59,7 +65,7 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${bebasNeue.variable} ${jetbrainsMono.variable} antialiased`}
       >
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
   );

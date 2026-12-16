@@ -167,3 +167,191 @@ body::before {
   outline: 2px solid var(--color-cyan-glow);
   outline-offset: 2px;
 }
+
+/* ── Hero avatar speech bubble ──
+   The anchor sits on the avatar's head (moved every frame by the 3D scene);
+   the bubble hangs above it with its tail pointing down at the head. */
+.speech-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  will-change: transform;
+}
+.speech-bubble {
+  position: absolute;
+  left: -20px;
+  bottom: 12px;
+  transform-origin: 20px 100%;
+  white-space: nowrap;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: rgb(14, 16, 24);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f2f2f5;
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  background: inherit;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  transform: rotate(45deg);
+}
+/* Phones (and phones turned sideways): wrap long lines so the bubble
+   doesn't cover the card's title. */
+@media (max-width: 639px), (max-height: 500px) {
+  .speech-bubble {
+    white-space: normal;
+    width: max-content;
+    max-width: 168px;
+    font-size: 12px;
+  }
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bubble-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+}
+.bubble-in {
+  animation: bubble-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.bubble-out {
+  animation: bubble-out 0.22s ease-in both;
+}
+
+/* ── Hero domain panel ──
+   HTML twin of the front 3D card: the fallback when 3D can't run, and the
+   keyboard / screen-reader version of the carousel. */
+.domain-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  pointer-events: auto;
+}
+.domain-panel-body {
+  width: min(100%, 380px);
+  padding: 28px 26px 22px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #0d0d16 0%, #12121c 100%);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 24px 60px rgba(0, 0, 0, 0.5),
+    0 0 50px rgba(var(--accent-rgb), 0.1);
+  animation: panel-in 0.45s ease-out both;
+}
+.domain-panel-sub {
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-align: center;
+}
+.domain-panel-title {
+  margin-top: 10px;
+  font-family: var(--font-display), sans-serif;
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #c8ccd4;
+  text-align: center;
+}
+.domain-panel-desc {
+  margin: 12px auto 0;
+  max-width: 300px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #8a8e9a;
+  text-align: center;
+}
+.domain-panel-list {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.domain-panel-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #1a1a28;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  color: #c8ccd4;
+  transition: border-color 0.2s, background 0.2s;
+}
+.domain-panel-list a:hover,
+.domain-panel-list a:focus-visible {
+  background: #20202f;
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+.domain-panel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  flex: none;
+}
+.domain-panel-arrow {
+  margin-left: auto;
+  color: #55556a;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Keyboard twin: off-screen to the eye (still read by screen readers) until
+   one of its links has focus, then it shows over the 3D card. */
+.domain-panel.kb-only:not(:focus-within) {
+  position: absolute;
+  inset: auto;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.domain-panel.kb-only {
+  z-index: 20;
+}
+
+/* Visible keyboard focus for the hero's own controls. */
+.hero-focus:focus-visible {
+  outline: 2px solid rgba(148, 163, 184, 0.7);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
