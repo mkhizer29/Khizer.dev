@@ -13,14 +13,9 @@ const TriangleCarousel = dynamic(() => import("./TriangleCarousel"), {
   ),
 });
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: 0.15 * i, duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] as const },
-  }),
-} as const;
+// Hero text uses a CSS animation (see .hero-in in globals.css) rather than
+// framer-motion, so it plays on first paint instead of waiting for hydration.
+const stagger = (i: number) => ({ animationDelay: `${0.08 * i}s` });
 
 export default function HeroSection() {
   return (
@@ -41,20 +36,11 @@ export default function HeroSection() {
       <div className="section-container w-full relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center min-h-screen py-24">
           {/* ── Left Column: Text & CTAs ── */}
-          <motion.div
-            className="flex flex-col gap-5 lg:gap-7"
-            initial="hidden"
-            animate="visible"
-          >
-
-
-
+          <div className="flex flex-col gap-5 lg:gap-7">
             {/* Name — dominant typographic anchor */}
-            <motion.h1
-              custom={1}
-              variants={fadeUp}
-              className="leading-[0.9] tracking-tighter"
-              style={{ fontFamily: "var(--font-display)" }}
+            <h1
+              className="hero-in leading-[0.9] tracking-tighter"
+              style={{ fontFamily: "var(--font-display)", ...stagger(0) }}
             >
               <span
                 className="block text-6xl sm:text-7xl lg:text-8xl xl:text-[6.5rem] font-bold"
@@ -71,34 +57,30 @@ export default function HeroSection() {
               >
                 KHIZER
               </span>
-            </motion.h1>
+            </h1>
 
             {/* Role */}
-            <motion.p
-              custom={2}
-              variants={fadeUp}
-              className="text-lg sm:text-xl lg:text-2xl font-mono tracking-wide"
-              style={{ color: "#94a3b8" }}
+            <p
+              className="hero-in text-lg sm:text-xl lg:text-2xl font-mono tracking-wide"
+              style={{ color: "#94a3b8", ...stagger(1) }}
             >
               Software & AI Engineer
-            </motion.p>
+            </p>
 
             {/* Description — restrained monochrome with single accent */}
-            <motion.p
-              custom={3}
-              variants={fadeUp}
-              className="text-base sm:text-lg lg:text-xl leading-relaxed max-w-lg"
-              style={{ color: "#94a3b8" }}
+            <p
+              className="hero-in text-base sm:text-lg lg:text-xl leading-relaxed max-w-lg"
+              style={{ color: "#94a3b8", ...stagger(2) }}
             >
               I build{" "}
               <span style={{ color: "#cbd5e1" }}>AI-powered tools</span>,{" "}
               <span style={{ color: "#cbd5e1" }}>full-stack SaaS platforms</span>,
               {" "}and{" "}
               <span style={{ color: "#cbd5e1" }}>secure web systems</span>.
-            </motion.p>
+            </p>
 
             {/* CTA Buttons — premium, cohesive with monochrome */}
-            <motion.div custom={4} variants={fadeUp} className="flex flex-wrap gap-3 mt-1">
+            <div className="hero-in flex flex-wrap gap-3 mt-1" style={stagger(3)}>
               <a
                 href="#projects"
                 id="cta-view-projects"
@@ -126,7 +108,7 @@ export default function HeroSection() {
                 Download CV
               </a>
               <a
-                href="https://github.com/aimansabir"
+                href="https://github.com/mkhizer29"
                 target="_blank"
                 rel="noopener noreferrer"
                 id="cta-github"
@@ -139,14 +121,12 @@ export default function HeroSection() {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
                 GitHub
               </a>
-            </motion.div>
+            </div>
 
             {/* Quick stats */}
-            <motion.div
-              custom={5}
-              variants={fadeUp}
-              className="flex gap-10 mt-3 pt-6"
-              style={{ borderTop: "1px solid rgba(148,163,184,0.08)" }}
+            <div
+              className="hero-in flex gap-10 mt-3 pt-6"
+              style={{ borderTop: "1px solid rgba(148,163,184,0.08)", ...stagger(4) }}
             >
               {[
                 { value: "10+", label: "Projects" },
@@ -171,27 +151,28 @@ export default function HeroSection() {
                   </div>
                 </div>
               ))}
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
 
           {/* ── Right Column: 3D Triangle Carousel ── */}
           <motion.div
             className="relative w-full h-[500px] lg:h-[600px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 0.5, duration: 1 }}
+            transition={{ delay: 0.2, duration: 0.6 }}
           >
             <TriangleCarousel />
           </motion.div>
         </div>
       </div>
 
-      {/* Scroll indicator */}
+      {/* Scroll indicator — desktop only: below lg the hero stacks taller
+          than the screen, so it would land on top of the carousel. */}
       <motion.div
-        className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2"
+        className="absolute bottom-8 left-1/2 -translate-x-1/2 hidden lg:flex flex-col items-center gap-2"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 1.5, duration: 0.8 }}
+        transition={{ delay: 0.8, duration: 0.8 }}
       >
         <span className="text-xs font-mono text-[var(--color-text-muted)] tracking-widest">
           SCROLL

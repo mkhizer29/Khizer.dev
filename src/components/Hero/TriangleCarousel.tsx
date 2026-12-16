@@ -644,7 +644,9 @@ export default function TriangleCarousel({
   );
 
   return (
-    <div className="w-full h-full" style={{ minHeight: "500px" }}>
+    <div className="w-full h-full flex flex-col">
+      {/* Canvas takes the space left after the nav dots, so the dots stay inside the hero box */}
+      <div className="flex-1 min-h-0">
       <CanvasErrorBoundary>
         <Canvas
           camera={{ position: [0, 0.3, 8], fov: 42 }}
@@ -666,9 +668,10 @@ export default function TriangleCarousel({
           />
         </Canvas>
       </CanvasErrorBoundary>
+      </div>
 
       {/* Domain navigation dots */}
-      <div className="flex justify-center gap-8 mt-4">
+      <div className="flex justify-center gap-3 sm:gap-8 mt-4 whitespace-nowrap">
         {domains.map((domain, i) => (
           <button
             key={domain.id}
@@ -693,7 +696,7 @@ export default function TriangleCarousel({
               }}
             />
             <span
-              className="text-xs tracking-widest font-mono transition-colors duration-500 uppercase"
+              className="text-[10px] sm:text-xs tracking-wider sm:tracking-widest font-mono transition-colors duration-500 uppercase"
               style={{
                 color: i === activeIndex ? domain.color : "#55556a",
               }}
