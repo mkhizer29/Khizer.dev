@@ -9,7 +9,6 @@
 // ═══════════════════════════════════════════════════════
 
 import * as THREE from "three";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Head radius in metres and ellipsoid proportions (oval, slightly long). */
 export const HEAD_R = 0.104;
@@ -63,45 +62,125 @@ export function facePoint(ux: number, uy: number, lift = 0) {
   return new THREE.Vector3(v.x * SX, v.y * SY, v.z * SZ).multiplyScalar(HEAD_R).add(HEAD_CENTER);
 }
 
-export function buildHeadGeometry(skin: string, stubble: string, lip: string) {
-  const g = new THREE.SphereGeometry(1, 120, 120);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(pos.count * 3);
-  const cSkin = new THREE.Color(skin);
-  const cStubble = new THREE.Color(stubble);
-  const cLip = new THREE.Color(lip);
-  const cMouth = new THREE.Color(lip).multiplyScalar(0.42);
+/**
+ * Build a (W+1)×(H+1) vertex grid from a surface function f(u, v) → point,
+ * u going round the head and v from crown (0) to bottom (1). Normals come
+ * from the surface's own derivatives, so the seam and the poles shade
+ * smoothly without a slow vertex-welding pass.
+ */
+function gridGeometry(
+  W: number,
+  H: number,
+  f: (u: number, v: number, out: THREE.Vector3) => void
+) {
+  const n = (W + 1) * (H + 1);
+  const pos = new Float32Array(n * 3);
+  const nor = new Float32Array(n * 3);
   const p = new THREE.Vector3();
-  const s = new THREE.Vector3();
-  const c = new THREE.Color();
+  for (let j = 0; j <= H; j++) {
+    for (let i = 0; i <= W; i++) {
+      f(i / W, j / H, p);
+      const k = (j * (W + 1) + i) * 3;
+      pos[k] = p.x;
+      pos[k + 1] = p.y;
+      pos[k + 2] = p.z;
+    }
+  }
+  // Normals from neighbouring grid points: u wraps round, v is clamped one
+  // row in from the poles (where every u meets at a single point).
+  const at = (i: number, j: number) => (j * (W + 1) + ((i + W) % W)) * 3;
+  const tu = new THREE.Vector3();
+  const tv = new THREE.Vector3();
+  const nn = new THREE.Vector3();
+  for (let j = 0; j <= H; j++) {
+    const j0 = Math.max(j - 1, 0);
+    const j1 = Math.min(j + 1, H);
+    const jd = j === 0 ? 1 : j === H ? H - 1 : j; // row used for the u-tangent at poles
+    for (let i = 0; i <= W; i++) {
+      const a = at(i + 1, jd);
+      const b = at(i - 1, jd);
+      tu.set(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2]);
+      const c = at(i, j1);
+      const d = at(i, j0);
+      tv.set(pos[c] - pos[d], pos[c + 1] - pos[d + 1], pos[c + 2] - pos[d + 2]);
+      nn.crossVectors(tv, tu);
+      const k = (j * (W + 1) + i) * 3;
+      if (j === 0 || j === H) {
+        // At a pole, point straight out from the head centre.
+        nn.set(pos[k] - HEAD_CENTER.x, pos[k + 1] - HEAD_CENTER.y, pos[k + 2] - HEAD_CENTER.z);
+      }
+      nn.normalize();
+      if (nn.x * (pos[k] - HEAD_CENTER.x) + nn.y * (pos[k + 1] - HEAD_CENTER.y) + nn.z * (pos[k + 2] - HEAD_CENTER.z) < 0)
+        nn.negate();
+      nor[k] = nn.x;
+      nor[k + 1] = nn.y;
+      nor[k + 2] = nn.z;
+    }
+  }
+  const index: number[] = [];
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const a = j * (W + 1) + i;
+      const b = a + W + 1;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  g.setIndex(index);
+  return g;
+}
 
-  for (let i = 0; i < pos.count; i++) {
-    p.fromBufferAttribute(pos, i);
-    sculptFace(p, s);
-    pos.setXYZ(
-      i,
+/** Unit-sphere direction for grid coordinates (u round, v crown → bottom). */
+function sphereDir(u: number, v: number, out: THREE.Vector3) {
+  const az = u * Math.PI * 2;
+  const th = v * Math.PI;
+  return out.set(Math.sin(az) * Math.sin(th), Math.cos(th), Math.cos(az) * Math.sin(th));
+}
+
+export function buildHeadGeometry(skin: string, stubble: string, lip: string) {
+  const W = 96;
+  const H = 88;
+  const unit = new THREE.Vector3();
+  const s = new THREE.Vector3();
+  const g = gridGeometry(W, H, (u, v, out) => {
+    sculptFace(sphereDir(u, v, unit), s);
+    out.set(
       s.x * SX * HEAD_R + HEAD_CENTER.x,
       s.y * SY * HEAD_R + HEAD_CENTER.y,
       s.z * SZ * HEAD_R + HEAD_CENTER.z
     );
+  });
 
-    // Paint: thin moustache, light stubble on chin and jaw, lips, mouth line
-    const { x, y, z } = p;
-    const front = smoothstep(0.2, 0.8, z);
-    const sideJaw = smoothstep(-0.2, 0.4, z);
-    const stache = 0.75 * gauss2(x, y + 0.385, 0.26, 0.04) * front;
-    const jaw = 0.42 * smoothstep(-0.5, -0.7, y) * sideJaw;
-    const lips = 0.9 * gauss2(x, y + 0.47, 0.21, 0.055) * front;
-    const smile = y + 0.458 - 0.14 * x * x;
-    const mouth = 0.95 * gauss2(x, smile, 0.19, 0.03) * front;
-    c.copy(cSkin)
-      .lerp(cStubble, Math.min(0.75, stache + jaw) * (1 - lips))
-      .lerp(cLip, lips)
-      .lerp(cMouth, mouth);
-    colors.set([c.r, c.g, c.b], i * 3);
+  // Paint: thin moustache, light stubble on chin and jaw, lips, mouth line
+  const colors = new Float32Array((W + 1) * (H + 1) * 3);
+  const cSkin = new THREE.Color(skin);
+  const cStubble = new THREE.Color(stubble);
+  const cLip = new THREE.Color(lip);
+  const cMouth = new THREE.Color(lip).multiplyScalar(0.42);
+  const c = new THREE.Color();
+  for (let j = 0; j <= H; j++) {
+    for (let i = 0; i <= W; i++) {
+      const { x, y, z } = sphereDir(i / W, j / H, unit);
+      const front = smoothstep(0.2, 0.8, z);
+      const sideJaw = smoothstep(-0.2, 0.4, z);
+      const stache = 0.75 * gauss2(x, y + 0.385, 0.26, 0.04) * front;
+      const jaw = 0.42 * smoothstep(-0.5, -0.7, y) * sideJaw;
+      const lips = 0.9 * gauss2(x, y + 0.47, 0.21, 0.055) * front;
+      const smile = y + 0.458 - 0.14 * x * x;
+      const mouth = 0.95 * gauss2(x, smile, 0.19, 0.03) * front;
+      c.copy(cSkin)
+        .lerp(cStubble, Math.min(0.75, stache + jaw) * (1 - lips))
+        .lerp(cLip, lips)
+        .lerp(cMouth, mouth);
+      const k = (j * (W + 1) + i) * 3;
+      colors[k] = c.r;
+      colors[k + 1] = c.g;
+      colors[k + 2] = c.b;
+    }
   }
   g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  g.computeVertexNormals();
   return g;
 }
 
@@ -137,21 +216,15 @@ function hairBottom(phi: number) {
  * on the hairline: a smooth edge, with no stair-steps from cut triangles.
  */
 export function buildHairGeometry() {
-  const src = new THREE.SphereGeometry(1, 144, 72);
-  const uv = src.attributes.uv as THREE.BufferAttribute;
-  const pos = src.attributes.position as THREE.BufferAttribute;
-
-  for (let i = 0; i < pos.count; i++) {
-    const v = 1 - uv.getY(i); // 0 at the crown, 1 at the hairline
-    const az = uv.getX(i) * Math.PI * 2;
-    const dx = -Math.cos(az);
-    const dz = Math.sin(az);
-    const phi = Math.atan2(dx, dz);
+  const dir = new THREE.Vector3();
+  return gridGeometry(120, 56, (u, v, out) => {
+    sphereDir(u, 0.5, dir); // azimuth only
+    const phi = Math.atan2(dir.x, dir.z);
     const aphi = Math.abs(phi);
     const theta = v * Math.acos(hairBottom(phi));
-    const x = dx * Math.sin(theta);
+    const x = dir.x * Math.sin(theta);
     const y = Math.cos(theta);
-    const z = dz * Math.sin(theta);
+    const z = dir.z * Math.sin(theta);
     const edge = smoothstep(0.7, 1.0, v); // 1 at the hair's edge
     const crown = smoothstep(0.25, 0.0, v); // calm near the top
 
@@ -166,19 +239,10 @@ export function buildHairGeometry() {
 
     // Follow the face's flattening at the front so the fringe hugs the forehead.
     const zf = z > 0 ? 1 - 0.1 * smoothstep(0.4, 1.0, z) : 1;
-    pos.setXYZ(
-      i,
+    out.set(
       x * SX * HEAD_R * k * 1.04 + HEAD_CENTER.x,
       y * SY * HEAD_R * k + HEAD_CENTER.y + 0.004,
       z * SZ * HEAD_R * k * zf + HEAD_CENTER.z - 0.004
     );
-  }
-
-  // Weld the seam and the crown so the shading is smooth all the way round.
-  src.deleteAttribute("uv");
-  src.deleteAttribute("normal");
-  const g = mergeVertices(src, 1e-6);
-  src.dispose();
-  g.computeVertexNormals();
-  return g;
+  });
 }

@@ -96,9 +96,9 @@ body::before {
 @layer components {
 /* ── Glass panel utility ── */
 .glass-panel {
+  /* No backdrop blur: these sit on the plain page background, where a blur
+     shows nothing but costs a lot of GPU time while scrolling. */
   background: var(--color-bg-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--color-border-subtle);
   border-radius: 12px;
 }
@@ -137,6 +137,23 @@ body::before {
 }
 .hero-in {
   animation: hero-in 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* Navbar drops in from above. CSS rather than JS so it stays smooth while
+   the 3D scene loads on the main thread. (Tailwind's translate utilities use
+   the separate `translate` property, so this transform doesn't clash.) */
+@keyframes nav-in {
+  from {
+    opacity: 0;
+    transform: translateY(-48px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.nav-in {
+  animation: nav-in 0.65s 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
 
 /* ── Selection color ── */

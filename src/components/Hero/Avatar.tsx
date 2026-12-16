@@ -56,27 +56,24 @@ const PALETTE = {
   shirt: "#2e2420",
   trousers: "#4d3229",
   belt: "#24160f",
-  buckle: "#b9b9c2",
+  buckle: "#d4d4dc",
   shoe: "#18181c",
   sole: "#c9a27a",
   logo: "#9a9440",
 };
 
 /**
- * MeshStandardMaterial plus (1) a fresnel rim in the active domain colour and
+ * MeshLambertMaterial plus (1) a fresnel rim in the active domain colour and
  * (2) the hologram: above holoUniforms.uRevealY the surface becomes cyan
  * scanlines with glowing edges, and a bright band marks the sweep line.
  */
 function rimMaterial(
   color: string,
-  {
-    roughness = 0.85,
-    metalness = 0,
-    vertexColors = false,
-    side = THREE.FrontSide as THREE.Side,
-  } = {}
+  { vertexColors = false, side = THREE.FrontSide as THREE.Side } = {}
 ) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors, side });
+  // Lambert, not Standard: the character is stylised, and the PBR shader
+  // takes seconds to compile on integrated GPUs (it stalled the intro).
+  const m = new THREE.MeshLambertMaterial({ color, vertexColors, side });
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, rimUniforms, holoUniforms);
     shader.vertexShader = shader.vertexShader
@@ -177,18 +174,18 @@ export default function Avatar() {
 
   const mat = useMemo(
     () => ({
-      skin: rimMaterial(PALETTE.skin, { roughness: 0.7 }),
-      face: rimMaterial("#ffffff", { roughness: 0.7, vertexColors: true }),
-      hair: rimMaterial(PALETTE.hair, { roughness: 0.95, side: THREE.DoubleSide }),
-      eyeWhite: rimMaterial(PALETTE.eyeWhite, { roughness: 0.4 }),
-      iris: rimMaterial(PALETTE.iris, { roughness: 0.3 }),
+      skin: rimMaterial(PALETTE.skin),
+      face: rimMaterial("#ffffff", { vertexColors: true }),
+      hair: rimMaterial(PALETTE.hair, { side: THREE.DoubleSide }),
+      eyeWhite: rimMaterial(PALETTE.eyeWhite),
+      iris: rimMaterial(PALETTE.iris),
       shirt: rimMaterial(PALETTE.shirt),
       trousers: rimMaterial(PALETTE.trousers),
-      belt: rimMaterial(PALETTE.belt, { roughness: 0.5 }),
-      buckle: rimMaterial(PALETTE.buckle, { roughness: 0.3, metalness: 0.8 }),
-      shoe: rimMaterial(PALETTE.shoe, { roughness: 0.95 }),
+      belt: rimMaterial(PALETTE.belt),
+      buckle: rimMaterial(PALETTE.buckle),
+      shoe: rimMaterial(PALETTE.shoe),
       sole: rimMaterial(PALETTE.sole),
-      logo: rimMaterial(PALETTE.logo, { roughness: 0.5 }),
+      logo: rimMaterial(PALETTE.logo),
       hit: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       shadow: new THREE.MeshBasicMaterial({
         map: makeShadowTexture(),
@@ -220,17 +217,44 @@ export default function Avatar() {
 
   // Cursor in canvas NDC, from window events so it keeps tracking while the
   // pointer is over the hero text (which sits on top of the canvas).
-  const pointer = useRef({ x: 0, y: 0, active: false });
+  // The canvas rect is re-read at most once a frame, and only after a
+  // scroll or resize, so moving the mouse never forces a layout.
+  const pointer = useRef({ x: 0, y: 0, cx: 0, cy: 0, active: false, moved: false, rectDirty: true });
+  const rect = useRef<DOMRect | null>(null);
   useEffect(() => {
+    const p = pointer.current;
     const onMove = (e: PointerEvent) => {
-      const r = gl.domElement.getBoundingClientRect();
-      pointer.current.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-      pointer.current.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
-      pointer.current.active = true;
+      p.cx = e.clientX;
+      p.cy = e.clientY;
+      p.active = true;
+      p.moved = true;
+    };
+    const dirty = () => {
+      p.rectDirty = true;
+      p.moved = true;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
-  }, [gl]);
+    window.addEventListener("scroll", dirty, { passive: true });
+    window.addEventListener("resize", dirty);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("scroll", dirty);
+      window.removeEventListener("resize", dirty);
+    };
+  }, []);
+  const readPointer = () => {
+    const p = pointer.current;
+    if (!p.moved) return;
+    p.moved = false;
+    if (p.rectDirty || !rect.current) {
+      rect.current = gl.domElement.getBoundingClientRect();
+      p.rectDirty = false;
+    }
+    const r = rect.current;
+    if (!r.width || !r.height) return;
+    p.x = ((p.cx - r.left) / r.width) * 2 - 1;
+    p.y = -(((p.cy - r.top) / r.height) * 2 - 1);
+  };
 
   // Per-frame animation state
   const buf = useMemo(
@@ -262,6 +286,7 @@ export default function Avatar() {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20);
     const a = anim.current;
+    readPointer();
     const { from, target, out, overlay } = buf;
     a.t += dt;
 

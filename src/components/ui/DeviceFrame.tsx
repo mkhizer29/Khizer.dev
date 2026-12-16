@@ -20,8 +20,8 @@ export default function DeviceFrame({ project }: { project: Project }) {
       {/* Glow behind the device */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-[8%] rounded-full blur-[90px] opacity-40"
-        style={{ background: color }}
+        className="pointer-events-none absolute -inset-[12%] opacity-40"
+        style={{ background: `radial-gradient(closest-side, ${color}, transparent)` }}
       />
 
       {project.device === "mobile" ? (

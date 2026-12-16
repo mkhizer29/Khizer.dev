@@ -12,7 +12,7 @@ export default function TechnicalStudiesSection() {
     <section id="technical-studies" className="relative overflow-hidden border-t border-white/5 bg-[#090b11] py-24 sm:py-32">
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-0 h-[400px] w-[800px] -translate-x-1/2 rounded-full bg-emerald-500/[0.06] blur-[140px]"
+        className="pointer-events-none absolute left-1/2 -top-[120px] h-[640px] w-[1100px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(16,185,129,0.06),rgba(16,185,129,0.025)_55%,transparent)]"
       />
 
       <div className="relative mx-auto max-w-6xl px-5 sm:px-8">

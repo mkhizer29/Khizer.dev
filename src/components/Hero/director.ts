@@ -50,6 +50,8 @@ export interface Director {
   trailPos: THREE.Vector3;
   trailOn: boolean;
 
+  /** True until the scene has compiled its shaders and frames run smoothly. */
+  warming: boolean;
   introDone: boolean;
   reduced: boolean;
   mobile: boolean;
@@ -89,6 +91,7 @@ export function createDirector({
     steps: [],
     trailPos: new THREE.Vector3(),
     trailOn: false,
+    warming: true,
     introDone: false,
     reduced,
     mobile,

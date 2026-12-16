@@ -35,10 +35,22 @@ export default function Navbar() {
     setActiveSection(current);
   }, []);
 
+  // At most one check per frame, however many scroll events arrive.
   useEffect(() => {
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        handleScroll();
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
   }, [handleScroll]);
 
   useEffect(() => {
@@ -56,20 +68,17 @@ export default function Navbar() {
       {/* ═══════════════════════════════════════════════════ */}
       <motion.nav
         id="navbar"
-        className="fixed top-5 left-1/2 -translate-x-1/2 z-50 hidden lg:flex items-center justify-between"
-        initial={{ y: -80, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.3, duration: 0.7, ease: "easeOut" }}
+        className="nav-in fixed top-5 left-1/2 -translate-x-1/2 z-50 hidden lg:flex items-center justify-between"
         style={{
           width: "min(92vw, 1100px)",
           height: "64px",
           borderRadius: "24px",
           padding: "0 24px",
           background: scrolled
-            ? "rgba(8, 10, 16, 0.78)"
-            : "rgba(8, 10, 16, 0.5)",
-          backdropFilter: "blur(28px) saturate(1.4)",
-          WebkitBackdropFilter: "blur(28px) saturate(1.4)",
+            ? "rgba(8, 10, 16, 0.82)"
+            : "rgba(8, 10, 16, 0.6)",
+          backdropFilter: "blur(14px) saturate(1.4)",
+          WebkitBackdropFilter: "blur(14px) saturate(1.4)",
           border: "1px solid rgba(255, 255, 255, 0.07)",
           boxShadow: scrolled
             ? "0 16px 64px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.04)"
@@ -207,16 +216,13 @@ export default function Navbar() {
       {/* TABLET — Compact version                           */}
       {/* ═══════════════════════════════════════════════════ */}
       <motion.nav
-        className="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden md:flex lg:hidden items-center gap-1 px-3 py-2 rounded-2xl"
-        initial={{ y: -60, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.3, duration: 0.6 }}
+        className="nav-in fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden md:flex lg:hidden items-center gap-1 px-3 py-2 rounded-2xl"
         style={{
           background: scrolled
             ? "rgba(8, 10, 16, 0.78)"
             : "rgba(8, 10, 16, 0.5)",
-          backdropFilter: "blur(24px)",
-          WebkitBackdropFilter: "blur(24px)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
           border: "1px solid rgba(255,255,255,0.06)",
           boxShadow: "0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.03)",
           transition: "background 0.4s",
@@ -258,11 +264,8 @@ export default function Navbar() {
       {/* MOBILE — Floating glass button + dropdown          */}
       {/* ═══════════════════════════════════════════════════ */}
       <motion.div
-        className="fixed inset-x-0 top-4 z-50 mx-auto md:hidden flex items-center justify-between px-4"
+        className="nav-in fixed inset-x-0 top-4 z-50 mx-auto md:hidden flex items-center justify-between px-4"
         style={{ width: "min(92vw, 400px)" }}
-        initial={{ y: -40, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.3, duration: 0.6 }}
       >
         {/* Brand */}
         <a href="#hero" className="flex items-center gap-2">
@@ -292,8 +295,8 @@ export default function Navbar() {
           className="flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-300"
           style={{
             background: "rgba(8, 10, 16, 0.7)",
-            backdropFilter: "blur(20px)",
-            WebkitBackdropFilter: "blur(20px)",
+            backdropFilter: "blur(12px)",
+            WebkitBackdropFilter: "blur(12px)",
             border: "1px solid rgba(255,255,255,0.08)",
             boxShadow: "0 4px 16px rgba(0,0,0,0.4)",
           }}
@@ -327,8 +330,8 @@ export default function Navbar() {
             style={{
               width: "min(92vw, 400px)",
               background: "rgba(8, 10, 16, 0.9)",
-              backdropFilter: "blur(28px)",
-              WebkitBackdropFilter: "blur(28px)",
+              backdropFilter: "blur(14px)",
+              WebkitBackdropFilter: "blur(14px)",
               border: "1px solid rgba(255,255,255,0.06)",
               boxShadow: "0 16px 48px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.03)",
             }}

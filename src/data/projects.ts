@@ -45,7 +45,7 @@ export interface Project {
 
   // ── New detailed fields for "Projects" ──
   showcaseType?: ShowcaseType;
-  /** Showcase image under /public (e.g. "/projects/unipool.svg") */
+  /** Showcase image under /public (e.g. "/projects/unipool.webp") */
   image?: string;
   /** Device frame used to present the image */
   device?: "desktop" | "mobile";
@@ -76,7 +76,7 @@ export const projects: Project[] = [
   {
     slug: "unipool",
     type: "project",
-    image: "/projects/unipool.svg",
+    image: "/projects/unipool.webp",
     device: "mobile",
     showcaseType: "app-window",
     title: "UniPool",
@@ -130,7 +130,7 @@ export const projects: Project[] = [
   {
     slug: "share",
     type: "project",
-    image: "/projects/share.svg",
+    image: "/projects/share.webp",
     device: "desktop",
     showcaseType: "app-window",
     title: "S.H.A.R.E",
@@ -182,7 +182,7 @@ export const projects: Project[] = [
   {
     slug: "lumo-assistant",
     type: "project",
-    image: "/projects/lumo-assistant.svg",
+    image: "/projects/lumo-assistant.webp",
     device: "desktop",
     showcaseType: "app-window",
     title: "Lumo Assistant",
@@ -234,7 +234,7 @@ export const projects: Project[] = [
   {
     slug: "lost-and-found",
     type: "project",
-    image: "/projects/lost-and-found.svg",
+    image: "/projects/lost-and-found.webp",
     device: "desktop",
     showcaseType: "app-window",
     title: "Campus Lost & Found",
@@ -287,7 +287,7 @@ export const projects: Project[] = [
   {
     slug: "ai-maze-solver",
     type: "project",
-    image: "/projects/ai-maze-solver.svg",
+    image: "/projects/ai-maze-solver.webp",
     device: "desktop",
     showcaseType: "technical-visual",
     title: "AI Maze Solver",
@@ -336,7 +336,7 @@ export const projects: Project[] = [
   {
     slug: "distributed-pagerank",
     type: "project",
-    image: "/projects/distributed-pagerank.svg",
+    image: "/projects/distributed-pagerank.webp",
     device: "desktop",
     showcaseType: "technical-visual",
     title: "Distributed PageRank",

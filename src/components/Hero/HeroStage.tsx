@@ -10,6 +10,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { PerformanceMonitor } from "@react-three/drei";
 import gsap from "gsap";
 import * as THREE from "three";
 import Avatar from "./Avatar";
@@ -25,7 +26,6 @@ import {
   type Director,
 } from "./director";
 
-const INTRO_SEEN_KEY = "khz-hero-intro-seen";
 const CAMERA_Z = 8;
 const FOV = 42;
 /** World width the carousel was designed for (a 600px square canvas). */
@@ -153,8 +153,6 @@ function Lights({ activeIndex }: { activeIndex: number }) {
       <hemisphereLight args={["#c7d2ff", "#20150f", 0.6]} />
       <directionalLight position={[-4, 6, 7]} intensity={1.8} color="#fff1e4" />
       <directionalLight ref={rim} position={[3, 3, -6]} intensity={1.6} />
-      <pointLight position={[-4, 3, -3]} intensity={0.2} color="#00e5ff" />
-      <pointLight position={[4, -2, -3]} intensity={0.15} color="#a855f7" />
     </>
   );
 }
@@ -484,6 +482,96 @@ function StageLayout({
 }
 
 // ═══════════════════════════════════════════════════════
+// WARM-UP — before anything moves, compile every shader (including the
+// hidden ones) and wait until frames run smoothly. Otherwise the first
+// appearance of each object stalls the GPU mid-animation and the intro
+// stutters.
+// ═══════════════════════════════════════════════════════
+
+const WARM_MIN_MS = 350;
+const WARM_MAX_MS = 2500;
+const SMOOTH_FRAMES = 6;
+
+function Warmup({ onReady }: { onReady: () => void }) {
+  const { gl, scene, camera } = useThree();
+  const d = useDirector();
+  const state = useRef({ start: 0, compiled: false, smooth: 0, last: 0, done: false });
+
+  useEffect(() => {
+    let cancelled = false;
+    // Show everything (hidden and off-screen objects too) for one call.
+    const revealAll = (fn: () => void) => {
+      const hidden: THREE.Object3D[] = [];
+      const culled: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+        if (o.frustumCulled) {
+          culled.push(o);
+          o.frustumCulled = false;
+        }
+      });
+      try {
+        fn();
+      } finally {
+        hidden.forEach((o) => (o.visible = false));
+        culled.forEach((o) => (o.frustumCulled = true));
+      }
+    };
+    // Two frames in, every component has mounted and run its first update.
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        if (cancelled) return;
+        // 1. Compile every program; the driver finishes them in parallel.
+        let pending: Promise<unknown> = Promise.resolve();
+        revealAll(() => {
+          pending = gl.compileAsync(scene, camera).catch(() => {});
+        });
+        pending.then(() => {
+          if (cancelled) return;
+          // 2. Draw the whole scene once into a small hidden target. Some
+          //    drivers (ANGLE on Windows) only finish a shader on its first
+          //    real draw, which would otherwise land mid-intro.
+          const rt = new THREE.WebGLRenderTarget(64, 64);
+          revealAll(() => {
+            const prev = gl.getRenderTarget();
+            gl.setRenderTarget(rt);
+            gl.render(scene, camera);
+            gl.setRenderTarget(prev);
+          });
+          rt.dispose();
+          state.current.compiled = true;
+        });
+      });
+    });
+    state.current.start = performance.now();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(id);
+    };
+  }, [gl, scene, camera]);
+
+  useFrame(() => {
+    const s = state.current;
+    if (s.done) return;
+    const now = performance.now();
+    const frame = s.last ? now - s.last : 999;
+    s.last = now;
+    s.smooth = frame < 24 ? s.smooth + 1 : 0;
+    const elapsed = now - s.start;
+    if ((s.compiled && elapsed > WARM_MIN_MS && s.smooth >= SMOOTH_FRAMES) || elapsed > WARM_MAX_MS) {
+      s.done = true;
+      d.warming = false;
+      onReady();
+    }
+  });
+
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════
 // INTRO — the choreography, as one GSAP timeline over the director
 // ═══════════════════════════════════════════════════════
 
@@ -495,16 +583,23 @@ function placeHome(d: Director) {
   d.jumpT = 0;
 }
 
-function Intro({ mode }: { mode: IntroMode }) {
+/** Where everything sits before the intro starts (while the stage warms up). */
+function setStartState(d: Director, mode: IntroMode) {
+  if (mode === "none") return;
+  d.state = "hidden";
+  d.riseT = 0;
+  d.reveal = 0;
+  d.shock = -1;
+}
+
+function Intro({ mode, ready }: { mode: IntroMode; ready: boolean }) {
   const d = useDirector();
 
   useEffect(() => {
+    if (!ready && mode !== "none") return;
+    // A long frame pauses the animation instead of making it jump ahead.
+    gsap.ticker.lagSmoothing(120, 33);
     const tl = gsap.timeline();
-    const markSeen = () => {
-      try {
-        sessionStorage.setItem(INTRO_SEEN_KEY, "1");
-      } catch {}
-    };
     const finish = () => {
       tl.kill();
       gsap.killTweensOf(d);
@@ -514,7 +609,6 @@ function Intro({ mode }: { mode: IntroMode }) {
       d.shock = -1;
       d.reveal = 1.1;
       d.introDone = true;
-      markSeen();
       removeSkip();
     };
     const skipEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
@@ -535,7 +629,6 @@ function Intro({ mode }: { mode: IntroMode }) {
         () => {
           d.introDone = true;
           d.wave();
-          markSeen();
         },
         [],
         0.9
@@ -604,7 +697,6 @@ function Intro({ mode }: { mode: IntroMode }) {
         () => {
           d.introDone = true;
           d.wave();
-          markSeen();
           removeSkip();
         },
         [],
@@ -616,7 +708,7 @@ function Intro({ mode }: { mode: IntroMode }) {
       tl.kill();
       removeSkip();
     };
-  }, [d, mode]);
+  }, [d, mode, ready]);
 
   return null;
 }
@@ -643,13 +735,14 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * The full sprint-in plays on every page load on desktop. On phones the 3D
+ * sits below the text, mostly off-screen at load, so it gets the short
+ * version (materialise + cards rise) instead.
+ */
 function chooseIntro(mobile: boolean, reduced: boolean): IntroMode {
   if (reduced) return "none";
-  let seen = false;
-  try {
-    seen = sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
-  } catch {}
-  return mobile || seen ? "short" : "full";
+  return mobile ? "short" : "full";
 }
 
 export default function HeroStage({
@@ -666,16 +759,34 @@ export default function HeroStage({
   const mobile = mode === "mobile";
   const [{ director, intro }] = useState(() => {
     const reduced = prefersReducedMotion();
-    return { director: createDirector({ mobile, reduced }), intro: chooseIntro(mobile, reduced) };
+    const intro = chooseIntro(mobile, reduced);
+    const director = createDirector({ mobile, reduced });
+    setStartState(director, intro);
+    return { director, intro };
   });
+  const [ready, setReady] = useState(false);
+  // Render resolution: the screen's own pixel ratio (capped at 1.5), dropping
+  // to 1 if the device can't keep up. Rendering sharper than the screen
+  // only burns GPU time.
+  const [maxDpr] = useState(() => Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.5));
+  const [dpr, setDpr] = useState(maxDpr);
 
-  // Stop rendering once the hero is scrolled away.
   const wrapper = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(true);
   useEffect(() => {
     const el = wrapper.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting));
+    // Pause once less than half the stage is on screen: the GPU is then free
+    // for the rest of the page while scrolling.
+    // (Half of whichever is smaller, the stage or the window, so a stage
+    // taller than the window still counts as on screen.)
+    const io = new IntersectionObserver(
+      ([e]) => {
+        const need = 0.5 * Math.min(e.boundingClientRect.height, window.innerHeight);
+        setInView(e.isIntersecting && e.intersectionRect.height >= need - 1);
+      },
+      { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] }
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -693,12 +804,18 @@ export default function HeroStage({
       <CanvasErrorBoundary>
         <Canvas
           camera={{ position: [0, 0.3, CAMERA_Z], fov: FOV }}
-          dpr={[1, 1.75]}
+          dpr={dpr}
           gl={{ antialias: true, alpha: true }}
           frameloop={inView ? "always" : "never"}
           style={{ background: "transparent" }}
         >
           <DirectorContext.Provider value={director}>
+            <PerformanceMonitor
+              onDecline={() => setDpr(1)}
+              onIncline={() => setDpr(maxDpr)}
+              flipflops={3}
+              onFallback={() => setDpr(1)}
+            />
             <fog attach="fog" args={["#0a0a0f", 10, 24]} />
             <Lights activeIndex={activeIndex} />
             <CameraRig />
@@ -715,7 +832,8 @@ export default function HeroStage({
               <Avatar />
               <Shockwave />
             </StageLayout>
-            <Intro mode={intro} />
+            <Warmup onReady={() => setReady(true)} />
+            <Intro mode={intro} ready={ready} />
             <DomainReactions activeIndex={activeIndex} />
           </DirectorContext.Provider>
         </Canvas>

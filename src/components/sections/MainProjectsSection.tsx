@@ -24,7 +24,7 @@ export default function MainProjectsSection() {
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-[#6FA8DC]/10 blur-[140px]"
+        className="pointer-events-none absolute left-1/2 -top-[120px] h-[720px] w-[1200px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(111,168,220,0.1),rgba(111,168,220,0.04)_55%,transparent)]"
       />
 
       <div className="relative mx-auto max-w-7xl px-5 sm:px-8">

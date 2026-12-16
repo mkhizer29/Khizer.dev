@@ -87,7 +87,9 @@ function DomainCard({
     const r = t <= 0 ? 0 : backOut(t);
 
     const g = groupRef.current;
-    g.visible = r > 0.001;
+    // While the stage warms up the hidden cards are still drawn (at a tiny
+    // scale) so their text and materials are ready before they rise.
+    g.visible = r > 0.001 || director.warming;
     g.position.set(b.x, FLOOR_Y + (b.y - FLOOR_Y) * r, b.z);
     g.scale.setScalar(Math.max(0.0001, b.s * r));
     g.rotation.y = b.ry;
