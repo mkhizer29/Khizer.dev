@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { FLOOR_Y, rimUniforms, useDirector, type AvatarState } from "./director";
+import { FLOOR_Y, holoUniforms, rimUniforms, useDirector, type AvatarState } from "./director";
+import { buildHairGeometry, buildHeadGeometry, facePoint } from "./avatarHead";
 import {
   airPose,
   blendJoints,
@@ -43,12 +44,15 @@ const BLEND: Record<AvatarState, number> = {
   idle: 0.5,
 };
 
-// Colours sampled from the reference photo (dark polo, brown trousers,
+// Colours sampled from the reference photos (dark polo, brown trousers,
 // black loafers with gum soles), nudged so they still read on a dark page.
 const PALETTE = {
-  skin: "#b9835f",
-  skinShade: "#a87252",
-  hair: "#1d1512",
+  skin: "#c08c6b",
+  stubble: "#5b4033",
+  lip: "#874a3b",
+  hair: "#1b1310",
+  eyeWhite: "#e6ddd2",
+  iris: "#2b1a12",
   shirt: "#2e2420",
   trousers: "#4d3229",
   belt: "#24160f",
@@ -56,68 +60,70 @@ const PALETTE = {
   shoe: "#18181c",
   sole: "#c9a27a",
   logo: "#9a9440",
-  eye: "#120c0a",
-  lip: "#7f4c3d",
 };
 
-/** MeshStandardMaterial plus a fresnel rim in the active domain colour. */
+/**
+ * MeshStandardMaterial plus (1) a fresnel rim in the active domain colour and
+ * (2) the hologram: above holoUniforms.uRevealY the surface becomes cyan
+ * scanlines with glowing edges, and a bright band marks the sweep line.
+ */
 function rimMaterial(
   color: string,
-  { roughness = 0.85, metalness = 0, flat = false, opacity = 1 } = {}
+  {
+    roughness = 0.85,
+    metalness = 0,
+    vertexColors = false,
+    side = THREE.FrontSide as THREE.Side,
+  } = {}
 ) {
-  const m = new THREE.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness,
-    flatShading: flat,
-    transparent: opacity < 1,
-    opacity,
-  });
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors, side });
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimColor = rimUniforms.uRimColor;
-    shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+    Object.assign(shader.uniforms, rimUniforms, holoUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vHoloY;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvHoloY = (modelMatrix * vec4(transformed, 1.0)).y;"
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform vec3 uRimColor;\nuniform float uRimStrength;"
+        `#include <common>
+        uniform vec3 uRimColor;
+        uniform float uRimStrength;
+        uniform float uRevealY;
+        uniform float uBandOn;
+        uniform float uBandWidth;
+        uniform vec3 uHoloColor;
+        uniform float uHoloBoost;
+        uniform float uScan;
+        uniform float uTime;
+        varying float vHoloY;`
       )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.4);
-        totalEmissiveRadiance += uRimColor * rimF * uRimStrength;`
+        float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        totalEmissiveRadiance += uRimColor * pow(1.0 - facing, 3.4) * uRimStrength;`
+      )
+      .replace(
+        "#include <dithering_fragment>",
+        `#include <dithering_fragment>
+        if (vHoloY > uRevealY) {
+          float fres = pow(1.0 - facing, 1.6);
+          float scan = fract(vHoloY * uScan - uTime * 1.2);
+          if (scan > 0.55 && fres < 0.5) discard;
+          gl_FragColor = vec4(uHoloColor * (0.12 + fres * 1.6) * uHoloBoost, 1.0);
+          #ifdef USE_FOG
+            gl_FragColor.rgb *= 1.0 - fogFactor * 0.55;
+          #endif
+        }
+        float band = 1.0 - smoothstep(0.0, uBandWidth, abs(vHoloY - uRevealY));
+        gl_FragColor.rgb += uHoloColor * band * uBandOn * 1.8 * uHoloBoost;`
       );
   };
   return m;
 }
-
-// Hair: overlapping low-poly clumps give wavy, voluminous medium-length hair
-// with a loose middle part. [position, scale, rotation] relative to head pivot.
-type Clump = [[number, number, number], [number, number, number], [number, number, number]?];
-const HAIR_CLUMPS: Clump[] = [
-  // crown: one broad smooth mass, a few soft waves on top of it
-  [[0, 0.2, -0.012], [0.113, 0.062, 0.116]],
-  [[0.035, 0.238, -0.045], [0.055, 0.03, 0.055]],
-  [[-0.04, 0.232, -0.02], [0.05, 0.03, 0.055]],
-  [[0.0, 0.226, 0.03], [0.06, 0.03, 0.05]],
-  // loose middle part (just off centre) with curtains sweeping outward
-  [[0.05, 0.192, 0.074], [0.062, 0.038, 0.05], [0.45, 0, -0.55]],
-  [[-0.042, 0.194, 0.076], [0.058, 0.038, 0.05], [0.45, 0, 0.55]],
-  // curtains falling past the temples to brow level
-  [[0.09, 0.148, 0.066], [0.034, 0.064, 0.042], [0.25, 0, -0.18]],
-  [[-0.088, 0.15, 0.068], [0.034, 0.062, 0.042], [0.25, 0, 0.18]],
-  // side volume over the ears
-  [[0.112, 0.105, 0.0], [0.042, 0.085, 0.082]],
-  [[-0.112, 0.105, 0.0], [0.042, 0.085, 0.082]],
-  // wavy ends at ear/jaw level, flicking out
-  [[0.108, 0.035, -0.022], [0.036, 0.05, 0.062], [0, 0, 0.35]],
-  [[-0.108, 0.035, -0.022], [0.036, 0.05, 0.062], [0, 0, -0.35]],
-  // back and nape
-  [[0, 0.115, -0.096], [0.112, 0.1, 0.062]],
-  [[0.07, 0.05, -0.078], [0.05, 0.06, 0.05]],
-  [[-0.07, 0.05, -0.078], [0.05, 0.06, 0.05]],
-  [[0, 0.03, -0.086], [0.085, 0.05, 0.046]],
-];
 
 export default function Avatar() {
   const d = useDirector();
@@ -147,10 +153,10 @@ export default function Avatar() {
       buckle: new THREE.BoxGeometry(0.036, 0.026, 0.008),
       torso: cap(0.14, 0.24),
       shoulder: new THREE.SphereGeometry(0.058, 18, 12),
-      collar: new THREE.TorusGeometry(0.058, 0.016, 8, 20, Math.PI * 1.55),
+      collar: new THREE.TorusGeometry(0.064, 0.018, 8, 24, Math.PI * 1.5),
       placket: new THREE.BoxGeometry(0.012, 0.08, 0.004),
       logo: new THREE.BoxGeometry(0.026, 0.02, 0.004),
-      sleeve: new THREE.CylinderGeometry(0.06, 0.055, 0.16, 16),
+      sleeve: new THREE.CylinderGeometry(0.058, 0.056, 0.13, 16),
       upperArm: cap(0.037, 0.2),
       forearm: cap(0.033, 0.19),
       hand: new THREE.SphereGeometry(0.042, 14, 10),
@@ -158,17 +164,13 @@ export default function Avatar() {
       shin: cap(0.066, 0.32),
       shoe: cap(0.045, 0.17),
       sole: new THREE.BoxGeometry(0.094, 0.022, 0.27),
-      neck: new THREE.CylinderGeometry(0.045, 0.05, 0.1, 14),
-      head: new THREE.SphereGeometry(0.105, 28, 20),
-      jaw: new THREE.SphereGeometry(0.08, 20, 14),
-      ear: new THREE.SphereGeometry(0.024, 12, 8),
-      eye: new THREE.SphereGeometry(0.011, 10, 8),
-      brow: new THREE.BoxGeometry(0.042, 0.009, 0.012),
-      nose: new THREE.SphereGeometry(0.016, 12, 8),
-      mouth: new THREE.BoxGeometry(0.034, 0.0045, 0.006),
-      stache: new THREE.BoxGeometry(0.046, 0.01, 0.006),
-      hairCap: new THREE.SphereGeometry(0.118, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      clump: new THREE.IcosahedronGeometry(1, 3),
+      neck: new THREE.CylinderGeometry(0.05, 0.056, 0.09, 16),
+      head: buildHeadGeometry(PALETTE.skin, PALETTE.stubble, PALETTE.lip),
+      hair: buildHairGeometry(),
+      ear: new THREE.SphereGeometry(0.022, 14, 10),
+      eyeWhite: new THREE.SphereGeometry(0.0165, 16, 12),
+      iris: new THREE.SphereGeometry(0.0085, 14, 10),
+      brow: new THREE.CapsuleGeometry(0.0052, 0.03, 4, 8),
       hit: new THREE.CapsuleGeometry(0.42, 1.3, 4, 8),
     };
   }, []);
@@ -176,9 +178,10 @@ export default function Avatar() {
   const mat = useMemo(
     () => ({
       skin: rimMaterial(PALETTE.skin, { roughness: 0.7 }),
-      skinShade: rimMaterial(PALETTE.skinShade, { roughness: 0.7 }),
-      hair: rimMaterial(PALETTE.hair, { roughness: 0.55 }),
-      stubble: rimMaterial(PALETTE.hair, { opacity: 0.45 }),
+      face: rimMaterial("#ffffff", { roughness: 0.7, vertexColors: true }),
+      hair: rimMaterial(PALETTE.hair, { roughness: 0.95, side: THREE.DoubleSide }),
+      eyeWhite: rimMaterial(PALETTE.eyeWhite, { roughness: 0.4 }),
+      iris: rimMaterial(PALETTE.iris, { roughness: 0.3 }),
       shirt: rimMaterial(PALETTE.shirt),
       trousers: rimMaterial(PALETTE.trousers),
       belt: rimMaterial(PALETTE.belt, { roughness: 0.5 }),
@@ -186,8 +189,6 @@ export default function Avatar() {
       shoe: rimMaterial(PALETTE.shoe, { roughness: 0.95 }),
       sole: rimMaterial(PALETTE.sole),
       logo: rimMaterial(PALETTE.logo, { roughness: 0.5 }),
-      eye: new THREE.MeshBasicMaterial({ color: PALETTE.eye }),
-      lip: new THREE.MeshBasicMaterial({ color: PALETTE.lip }),
       hit: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       shadow: new THREE.MeshBasicMaterial({
         map: makeShadowTexture(),
@@ -209,6 +210,13 @@ export default function Avatar() {
     },
     [geo, mat]
   );
+
+  // Where the eyes and brows sit on the sculpted face (head-joint space).
+  const face = useMemo(() => {
+    const eye = facePoint(0.35, 0.1, -0.03);
+    const brow = facePoint(0.36, 0.28, 0.02);
+    return { eye, brow };
+  }, []);
 
   // Cursor in canvas NDC, from window events so it keeps tracking while the
   // pointer is over the hero text (which sits on top of the canvas).
@@ -242,7 +250,12 @@ export default function Avatar() {
     blinkAt: 2.5,
   });
   const tmp = useMemo(
-    () => ({ head: new THREE.Vector3(), ndc: new THREE.Vector3(), cam: new THREE.Vector3() }),
+    () => ({
+      head: new THREE.Vector3(),
+      ndc: new THREE.Vector3(),
+      cam: new THREE.Vector3(),
+      v: new THREE.Vector3(),
+    }),
     []
   );
 
@@ -261,10 +274,22 @@ export default function Avatar() {
     }
 
     switch (d.state) {
-      case "run":
+      case "run": {
+        const before = Math.floor((a.phase - Math.PI / 2) / Math.PI);
         a.phase += dt * Math.PI * 2 * RUN_HZ;
+        const after = Math.floor((a.phase - Math.PI / 2) / Math.PI);
+        if (after !== before && d.steps.length < 8) {
+          // A foot plants each half cycle; drop a ripple under it.
+          const side = after % 2 === 0 ? 1 : -1;
+          const lat = 0.11 * side;
+          const fwd = 0.32;
+          const cy = Math.cos(d.yaw);
+          const sy = Math.sin(d.yaw);
+          d.steps.push({ x: d.x + lat * cy + fwd * sy, z: d.z - lat * sy + fwd * cy });
+        }
         runPose(target, a.phase);
         break;
+      }
       case "air":
         airPose(target, d.jumpT);
         break;
@@ -341,6 +366,37 @@ export default function Avatar() {
       eyes.current.scale.y = since > 0 && since < 0.14 ? 0.15 : 1;
     }
 
+    // Hologram sweep, in world units so it works at any layout scale.
+    holoUniforms.uTime.value = a.t;
+    const g0 = place.current;
+    if (g0) {
+      g0.getWorldPosition(tmp.v);
+      const feetY = tmp.v.y;
+      g0.getWorldScale(tmp.v);
+      const height = tmp.v.y * SCALE * 1.86;
+      holoUniforms.uScan.value = 60 / height;
+      holoUniforms.uBandWidth.value = 0.035 * height;
+      if (d.reveal >= 1.04) {
+        holoUniforms.uRevealY.value = 1e4;
+        holoUniforms.uBandOn.value = 0;
+      } else if (d.reveal <= 0) {
+        holoUniforms.uRevealY.value = -1e4;
+        holoUniforms.uBandOn.value = 0;
+      } else {
+        holoUniforms.uRevealY.value = feetY + d.reveal * height;
+        holoUniforms.uBandOn.value = 1;
+      }
+    }
+
+    // Light trail follows the chest while running and leaping.
+    d.trailOn = d.state === "run" || d.state === "air";
+    const spine = joints.current.spine;
+    const stage = place.current?.parent;
+    if (spine && stage) {
+      spine.localToWorld(d.trailPos.set(0, 0.26, -0.05));
+      stage.worldToLocal(d.trailPos);
+    }
+
     // Placement + soft blob shadow on the floor
     const g = place.current;
     if (g) {
@@ -362,7 +418,7 @@ export default function Avatar() {
     const L = side === 1;
     return (
       <group ref={bind[L ? "shL" : "shR"]} position={[0.18 * side, 0.405, 0]}>
-        <mesh geometry={geo.sleeve} material={mat.shirt} position={[0.008 * side, -0.06, 0]} />
+        <mesh geometry={geo.sleeve} material={mat.shirt} position={[0.006 * side, -0.085, 0]} />
         <mesh geometry={geo.upperArm} material={mat.skin} position={[0, -0.15, 0]} />
         <group ref={bind[L ? "elL" : "elR"]} position={[0, -0.28, 0]}>
           <mesh geometry={geo.forearm} material={mat.skin} position={[0, -0.12, 0]} />
@@ -416,32 +472,36 @@ export default function Avatar() {
               <mesh geometry={geo.torso} material={mat.shirt} position={[0, 0.22, 0]} scale={[1.28, 1, 0.74]} />
               <mesh geometry={geo.shoulder} material={mat.shirt} position={[0.152, 0.392, 0]} scale={[1, 0.85, 1]} />
               <mesh geometry={geo.shoulder} material={mat.shirt} position={[-0.152, 0.392, 0]} scale={[1, 0.85, 1]} />
-              <mesh geometry={geo.collar} material={mat.shirt} position={[0, 0.455, 0.004]} rotation={[Math.PI / 2, 0, 2.278]} />
+              <mesh geometry={geo.collar} material={mat.shirt} position={[0, 0.452, 0.002]} rotation={[Math.PI / 2, 0, 2.356]} />
               <mesh geometry={geo.placket} material={mat.belt} position={[0, 0.39, 0.099]} />
               <mesh geometry={geo.logo} material={mat.logo} position={[0.075, 0.34, 0.097]} />
               {arm(1)}
               {arm(-1)}
 
               <group ref={bind.neck} position={[0, 0.45, 0]}>
-                <mesh geometry={geo.neck} material={mat.skin} position={[0, 0.045, 0]} />
-                <group ref={bind.head} position={[0, 0.08, 0]}>
-                  <mesh geometry={geo.head} material={mat.skin} position={[0, 0.11, 0]} scale={[0.95, 1.12, 1.02]} />
-                  <mesh geometry={geo.jaw} material={mat.skin} position={[0, 0.04, 0.02]} scale={[0.95, 0.8, 0.95]} />
-                  <mesh geometry={geo.ear} material={mat.skin} position={[0.1, 0.1, -0.005]} scale={[0.45, 1, 0.75]} />
-                  <mesh geometry={geo.ear} material={mat.skin} position={[-0.1, 0.1, -0.005]} scale={[0.45, 1, 0.75]} />
-                  <group ref={eyes} position={[0, 0.12, 0.096]}>
-                    <mesh geometry={geo.eye} material={mat.eye} position={[0.036, 0, 0]} scale={[1, 1.15, 0.6]} />
-                    <mesh geometry={geo.eye} material={mat.eye} position={[-0.036, 0, 0]} scale={[1, 1.15, 0.6]} />
+                <mesh geometry={geo.neck} material={mat.skin} position={[0, 0.04, 0]} />
+                <group ref={bind.head} position={[0, 0.062, 0]}>
+                  <mesh geometry={geo.head} material={mat.face} />
+                  <mesh geometry={geo.ear} material={mat.skin} position={[0.086, 0.1, -0.006]} scale={[0.42, 1, 0.75]} />
+                  <mesh geometry={geo.ear} material={mat.skin} position={[-0.086, 0.1, -0.006]} scale={[0.42, 1, 0.75]} />
+                  <group ref={eyes} position={[0, face.eye.y, 0]}>
+                    {[1, -1].map((side) => (
+                      <group key={side} position={[face.eye.x * side, 0, face.eye.z]} rotation={[0, 0.28 * side, 0]}>
+                        <mesh geometry={geo.eyeWhite} material={mat.eyeWhite} scale={[1.15, 0.72, 0.55]} />
+                        <mesh geometry={geo.iris} material={mat.iris} position={[0, 0, 0.0065]} scale={[1, 1, 0.5]} />
+                      </group>
+                    ))}
                   </group>
-                  <mesh geometry={geo.brow} material={mat.hair} position={[0.038, 0.148, 0.097]} rotation={[0, 0, -0.06]} />
-                  <mesh geometry={geo.brow} material={mat.hair} position={[-0.038, 0.148, 0.097]} rotation={[0, 0, 0.06]} />
-                  <mesh geometry={geo.nose} material={mat.skinShade} position={[0, 0.095, 0.108]} scale={[0.85, 1.25, 1]} />
-                  <mesh geometry={geo.stache} material={mat.stubble} position={[0, 0.066, 0.103]} />
-                  <mesh geometry={geo.mouth} material={mat.lip} position={[0, 0.052, 0.1]} />
-                  <mesh geometry={geo.hairCap} material={mat.hair} position={[0, 0.115, -0.006]} rotation={[-0.7, 0, 0]} scale={[1, 1, 1.06]} />
-                  {HAIR_CLUMPS.map(([p, s, r], i) => (
-                    <mesh key={i} geometry={geo.clump} material={mat.hair} position={p} scale={s} rotation={r ?? [0, 0, 0]} />
+                  {[1, -1].map((side) => (
+                    <mesh
+                      key={side}
+                      geometry={geo.brow}
+                      material={mat.hair}
+                      position={[face.brow.x * side, face.brow.y, face.brow.z]}
+                      rotation={[0, 0.3 * side, Math.PI / 2 - 0.08 * side]}
+                    />
                   ))}
+                  <mesh geometry={geo.hair} material={mat.hair} />
                 </group>
               </group>
             </group>

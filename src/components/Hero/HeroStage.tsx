@@ -261,6 +261,187 @@ function Shockwave() {
 }
 
 // ═══════════════════════════════════════════════════════
+// FOOTSTEP RIPPLES — a small ring pops out under each planted foot
+// ═══════════════════════════════════════════════════════
+
+const RIPPLE_COUNT = 8;
+const RIPPLE_LIFE = 0.75;
+
+function FootstepRipples() {
+  const d = useDirector();
+  const meshes = useRef<(THREE.Mesh | null)[]>([]);
+  const born = useRef<number[]>(new Array(RIPPLE_COUNT).fill(-10));
+  const next = useRef(0);
+  const clock = useRef(0);
+
+  useFrame((_, dt) => {
+    clock.current += dt;
+    const t = clock.current;
+    while (d.steps.length) {
+      const s = d.steps.shift()!;
+      const i = next.current;
+      next.current = (i + 1) % RIPPLE_COUNT;
+      born.current[i] = t;
+      meshes.current[i]?.position.set(s.x, FLOOR_Y + 0.006, s.z);
+    }
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const m = meshes.current[i];
+      if (!m) continue;
+      const age = (t - born.current[i]) / RIPPLE_LIFE;
+      m.visible = age >= 0 && age < 1;
+      if (!m.visible) continue;
+      const e = 1 - Math.pow(1 - age, 3);
+      m.scale.setScalar(0.08 + e * 0.55);
+      (m.material as THREE.MeshBasicMaterial).opacity = (1 - age) * (1 - age) * 0.7;
+    }
+  });
+
+  return (
+    <>
+      {Array.from({ length: RIPPLE_COUNT }, (_, i) => (
+        <mesh
+          key={i}
+          ref={(m) => void (meshes.current[i] = m)}
+          rotation={[-Math.PI / 2, 0, 0]}
+          visible={false}
+        >
+          <ringGeometry args={[0.82, 1, 48]} />
+          <meshBasicMaterial
+            color="#7fe9ff"
+            transparent
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+// LIGHT TRAIL — a tapered, camera-facing ribbon that streams behind the
+// avatar while it runs and leaps, then shrinks away after the landing.
+// ═══════════════════════════════════════════════════════
+
+const TRAIL_POINTS = 40;
+
+function LightTrail() {
+  const d = useDirector();
+  const { camera } = useThree();
+  const mesh = useRef<THREE.Mesh>(null);
+  const hist = useRef<THREE.Vector3[]>([]);
+
+  const { geometry, material } = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const n = TRAIL_POINTS * 2;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute("aFade", new THREE.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute("aAcross", new THREE.BufferAttribute(new Float32Array(n), 1));
+    const idx: number[] = [];
+    for (let i = 0; i < TRAIL_POINTS - 1; i++) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    g.setIndex(idx);
+    const m = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uColor: { value: new THREE.Color("#7fe9ff") } },
+      vertexShader: /* glsl */ `
+        attribute float aFade;
+        attribute float aAcross;
+        varying float vFade;
+        varying float vAcross;
+        void main() {
+          vFade = aFade;
+          vAcross = aAcross;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        varying float vFade;
+        varying float vAcross;
+        void main() {
+          float core = exp(-vAcross * vAcross * 18.0);   // hot thin centre
+          float halo = exp(-vAcross * vAcross * 3.0);    // soft glow around it
+          vec3 c = uColor * (halo * 0.55) + vec3(1.0) * core * 0.6;
+          gl_FragColor = vec4(c * vFade, 1.0);
+        }`,
+    });
+    return { geometry: g, material: m };
+  }, []);
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      material.dispose();
+    },
+    [geometry, material]
+  );
+
+  const tmp = useMemo(
+    () => ({
+      cam: new THREE.Vector3(),
+      tan: new THREE.Vector3(),
+      side: new THREE.Vector3(),
+      view: new THREE.Vector3(),
+      inv: new THREE.Matrix4(),
+    }),
+    []
+  );
+
+  useFrame(() => {
+    const m = mesh.current;
+    if (!m) return;
+    const h = hist.current;
+    if (d.trailOn && !d.reduced) {
+      h.unshift(h.length >= TRAIL_POINTS ? h.pop()!.copy(d.trailPos) : d.trailPos.clone());
+    } else if (h.length) {
+      h.pop(); // shrink away once the run is over
+      if (h.length) h.pop();
+    }
+    m.visible = h.length > 2;
+    if (!m.visible) return;
+
+    // Camera position in the trail's local space, for the facing direction.
+    m.updateWorldMatrix(true, false);
+    tmp.inv.copy(m.matrixWorld).invert();
+    camera.getWorldPosition(tmp.cam).applyMatrix4(tmp.inv);
+
+    const pos = geometry.attributes.position as THREE.BufferAttribute;
+    const fade = geometry.attributes.aFade as THREE.BufferAttribute;
+    const across = geometry.attributes.aAcross as THREE.BufferAttribute;
+    const n = h.length;
+    for (let i = 0; i < TRAIL_POINTS; i++) {
+      const k = Math.min(i, n - 1);
+      const p = h[k];
+      const q = h[Math.min(k + 1, n - 1)];
+      const r = h[Math.max(k - 1, 0)];
+      tmp.tan.subVectors(r, q);
+      if (tmp.tan.lengthSq() < 1e-8) tmp.tan.set(0, 0, 1);
+      tmp.view.subVectors(tmp.cam, p);
+      tmp.side.crossVectors(tmp.tan, tmp.view).normalize();
+      const life = 1 - k / (n - 1);
+      const w = 0.09 * Math.pow(life, 0.7);
+      pos.setXYZ(i * 2, p.x + tmp.side.x * w, p.y + tmp.side.y * w, p.z + tmp.side.z * w);
+      pos.setXYZ(i * 2 + 1, p.x - tmp.side.x * w, p.y - tmp.side.y * w, p.z - tmp.side.z * w);
+      const f = i < n ? life * life : 0;
+      fade.setX(i * 2, f);
+      fade.setX(i * 2 + 1, f);
+      across.setX(i * 2, 1);
+      across.setX(i * 2 + 1, -1);
+    }
+    pos.needsUpdate = true;
+    fade.needsUpdate = true;
+    across.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  });
+
+  return <mesh ref={mesh} geometry={geometry} material={material} frustumCulled={false} visible={false} />;
+}
+
+// ═══════════════════════════════════════════════════════
 // LAYOUT — place and scale the rig over an HTML anchor element, so the
 // carousel lines up with the right-hand column at every screen size.
 // ═══════════════════════════════════════════════════════
@@ -331,6 +512,7 @@ function Intro({ mode }: { mode: IntroMode }) {
       d.state = "idle";
       d.riseT = 1;
       d.shock = -1;
+      d.reveal = 1.1;
       d.introDone = true;
       markSeen();
       removeSkip();
@@ -347,6 +529,8 @@ function Intro({ mode }: { mode: IntroMode }) {
       placeHome(d);
       d.state = "idle";
       d.riseT = 0;
+      d.reveal = 0;
+      tl.to(d, { reveal: 1.1, duration: 1.0, ease: "power1.inOut" }, 0.1);
       tl.to(d, { riseT: 1, duration: 1.0, ease: "power2.out" }, 0.15).call(
         () => {
           d.introDone = true;
@@ -371,6 +555,7 @@ function Intro({ mode }: { mode: IntroMode }) {
     d.y = 0;
     d.yaw = 0;
     d.riseT = 0;
+    d.reveal = 0; // runs in as a hologram, turns solid on landing
 
     tl.call(setState("run"), [], 0.35)
       .to(d, { z: lane.z1, duration: 1.55, ease: "none" }, 0.35)
@@ -412,6 +597,7 @@ function Intro({ mode }: { mode: IntroMode }) {
         2.45
       )
       .to(d, { shock: 1, duration: 1.0, ease: "power2.out" }, 2.45)
+      .to(d, { reveal: 1.1, duration: 0.8, ease: "power1.inOut" }, 2.45)
       .to(d, { riseT: 1, duration: 1.0, ease: "power2.out" }, 2.5)
       .call(setState("idle"), [], 2.85)
       .call(
@@ -524,6 +710,8 @@ export default function HeroStage({
                 setActiveIndex={setActiveIndex}
                 onDomainClick={onDomainClick}
               />
+              <LightTrail />
+              <FootstepRipples />
               <Avatar />
               <Shockwave />
             </StageLayout>
@@ -538,7 +726,7 @@ export default function HeroStage({
 
 // ═══════════════════════════════════════════════════════
 // AVATAR LAB — dev view for tuning the character: add ?avatar to the URL.
-//   ?avatar=idle|run|air|land   &gesture=wave|point   &j=0.5   &yaw=0.4
+//   ?avatar=idle|run|air|land   &gesture=wave|point   &j=0.5   &yaw=0.4   &view=head   &reveal=0.5
 // Without &yaw the figure turns slowly so it can be checked from all sides.
 // ═══════════════════════════════════════════════════════
 
@@ -554,16 +742,17 @@ function AvatarLab() {
     d.jumpT = Number(q.get("j") ?? 0.5);
     d.waveW = q.get("gesture") === "wave" ? 1 : 0;
     d.pointW = q.get("gesture") === "point" ? 1 : 0;
+    d.reveal = Number(q.get("reveal") ?? 1.1);
     const yaw = q.get("yaw");
     d.yaw = yaw === null ? 0 : Number(yaw);
-    return { d, spin: yaw === null };
+    return { d, spin: yaw === null, head: q.get("view") === "head" };
   });
 
   return createPortal(
     <div className="fixed inset-0 z-[100]" style={{ background: "#121219" }}>
-      <Canvas camera={{ position: [0, 0.6, 4.8], fov: 35 }}>
+      <Canvas camera={{ position: director.head ? [0, 0.4, 1.25] : [0, 0.6, 4.8], fov: 35 }}>
         <DirectorContext.Provider value={director.d}>
-          <LabCamera />
+          <LabCamera y={director.head ? 0.36 : -0.5} />
           <Lights activeIndex={1} />
           <Floor />
           <Avatar />
@@ -575,9 +764,9 @@ function AvatarLab() {
   );
 }
 
-function LabCamera() {
+function LabCamera({ y }: { y: number }) {
   const { camera } = useThree();
-  useEffect(() => camera.lookAt(0, -0.5, 0), [camera]);
+  useEffect(() => camera.lookAt(0, y, 0), [camera, y]);
   return null;
 }
 

@@ -42,6 +42,14 @@ export interface Director {
   /** Extra head yaw toward the active card while pointing. */
   lookCardW: number;
 
+  /** Hologram → solid sweep: 0 = all hologram, ≥ 1 = fully solid. */
+  reveal: number;
+  /** Footfalls waiting to spawn a floor ripple (carousel-local x/z). */
+  steps: { x: number; z: number }[];
+  /** World-space chest position, written by the avatar, read by the trail. */
+  trailPos: THREE.Vector3;
+  trailOn: boolean;
+
   introDone: boolean;
   reduced: boolean;
   mobile: boolean;
@@ -77,6 +85,10 @@ export function createDirector({
     waveW: 0,
     pointW: 0,
     lookCardW: 0,
+    reveal: 1.1,
+    steps: [],
+    trailPos: new THREE.Vector3(),
+    trailOn: false,
     introDone: false,
     reduced,
     mobile,
@@ -122,7 +134,22 @@ export function createDirector({
 /** Shared rim-light colour for the avatar; follows the active domain. */
 export const rimUniforms = {
   uRimColor: { value: new THREE.Color("#e8a838") },
-  uRimStrength: { value: 0.42 },
+  uRimStrength: { value: 0.3 },
+};
+
+/**
+ * Shared hologram uniforms for every avatar material. Above uRevealY (world
+ * height) the avatar renders as a scanline hologram; a bright band marks the
+ * line while it sweeps up the body.
+ */
+export const holoUniforms = {
+  uRevealY: { value: 1e4 },
+  uBandOn: { value: 0 },
+  uBandWidth: { value: 0.05 },
+  uHoloColor: { value: new THREE.Color("#7fe9ff") },
+  uHoloBoost: { value: 1 },
+  uScan: { value: 40 },
+  uTime: { value: 0 },
 };
 
 export const DirectorContext = createContext<Director | null>(null);
