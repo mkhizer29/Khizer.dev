@@ -1,23 +1,40 @@
 "use client";
 
+import { useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
-import { domains } from "./domainData";
+import DomainNav from "./DomainNav";
 
-const TriangleCarousel = dynamic(() => import("./TriangleCarousel"), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-full flex items-center justify-center">
-      <div className="w-12 h-12 border-2 border-cyan-glow/30 border-t-cyan-glow rounded-full animate-spin" />
-    </div>
-  ),
-});
+// The 3D stage is client-only and loads after the text is already on screen.
+const HeroStage = dynamic(() => import("./HeroStage"), { ssr: false, loading: () => null });
 
 // Hero text uses a CSS animation (see .hero-in in globals.css) rather than
 // framer-motion, so it plays on first paint instead of waiting for hydration.
 const stagger = (i: number) => ({ animationDelay: `${0.08 * i}s` });
 
+const DESKTOP_QUERY = "(min-width: 1024px)";
+const subscribeDesktop = (cb: () => void) => {
+  const mq = window.matchMedia(DESKTOP_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+/** null until hydrated, then whether the lg breakpoint matches. */
+function useIsDesktop(): boolean | null {
+  return useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => null
+  );
+}
+
 export default function HeroSection() {
+  const isDesktop = useIsDesktop();
+  const [activeIndex, setActiveIndex] = useState(1); // Default: Web Systems
+  // The carousel is drawn over this box: on desktop it is an empty spacer
+  // in the right column (the canvas spans the whole hero behind it), on
+  // mobile it holds the canvas itself.
+  const anchorRef = useRef<HTMLDivElement>(null);
+
   return (
     <section
       id="hero"
@@ -33,13 +50,33 @@ export default function HeroSection() {
         }}
       />
 
-      <div className="section-container w-full relative z-10">
+      {/* Desktop: full-bleed 3D stage behind the text */}
+      {isDesktop && (
+        <motion.div
+          className="absolute inset-0 z-0"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.6 }}
+        >
+          <HeroStage
+            key="desktop"
+            mode="desktop"
+            anchorRef={anchorRef}
+            activeIndex={activeIndex}
+            setActiveIndex={setActiveIndex}
+          />
+        </motion.div>
+      )}
+
+      {/* Text layer sits over the canvas; only real content takes the pointer,
+          so hovering the empty space still reaches the 3D scene. */}
+      <div className="section-container w-full relative z-10 pointer-events-none">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center min-h-screen py-24">
           {/* ── Left Column: Text & CTAs ── */}
-          <div className="flex flex-col gap-5 lg:gap-7">
+          <div className="flex flex-col gap-5 lg:gap-7 [&>*]:pointer-events-auto">
             {/* Name — dominant typographic anchor */}
             <h1
-              className="hero-in leading-[0.9] tracking-tighter"
+              className="hero-in w-fit leading-[0.9] tracking-tighter"
               style={{ fontFamily: "var(--font-display)", ...stagger(0) }}
             >
               <span
@@ -61,7 +98,7 @@ export default function HeroSection() {
 
             {/* Role */}
             <p
-              className="hero-in text-lg sm:text-xl lg:text-2xl font-mono tracking-wide"
+              className="hero-in w-fit text-lg sm:text-xl lg:text-2xl font-mono tracking-wide"
               style={{ color: "#94a3b8", ...stagger(1) }}
             >
               Software & AI Engineer
@@ -80,7 +117,7 @@ export default function HeroSection() {
             </p>
 
             {/* CTA Buttons — premium, cohesive with monochrome */}
-            <div className="hero-in flex flex-wrap gap-3 mt-1" style={stagger(3)}>
+            <div className="hero-in w-fit flex flex-wrap gap-3 mt-1" style={stagger(3)}>
               <a
                 href="#projects"
                 id="cta-view-projects"
@@ -125,7 +162,7 @@ export default function HeroSection() {
 
             {/* Quick stats */}
             <div
-              className="hero-in flex gap-10 mt-3 pt-6"
+              className="hero-in w-fit flex gap-10 mt-3 pt-6"
               style={{ borderTop: "1px solid rgba(148,163,184,0.08)", ...stagger(4) }}
             >
               {[
@@ -154,14 +191,27 @@ export default function HeroSection() {
             </div>
           </div>
 
-          {/* ── Right Column: 3D Triangle Carousel ── */}
+          {/* ── Right Column: carousel area + domain switcher ── */}
           <motion.div
-            className="relative w-full h-[500px] lg:h-[600px]"
+            className="relative w-full h-[500px] lg:h-[600px] flex flex-col"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.2, duration: 0.6 }}
           >
-            <TriangleCarousel />
+            <div ref={anchorRef} className="relative flex-1 min-h-0 pointer-events-auto lg:pointer-events-none">
+              {isDesktop === false && (
+                <HeroStage
+                  key="mobile"
+                  mode="mobile"
+                  anchorRef={anchorRef}
+                  activeIndex={activeIndex}
+                  setActiveIndex={setActiveIndex}
+                />
+              )}
+            </div>
+            <div className="pointer-events-auto">
+              <DomainNav activeIndex={activeIndex} setActiveIndex={setActiveIndex} />
+            </div>
           </motion.div>
         </div>
       </div>

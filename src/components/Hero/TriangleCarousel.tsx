@@ -1,38 +1,17 @@
 "use client";
 
-import React, { useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import React, { useRef, useCallback, useEffect, useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
 import { Text, RoundedBox, Float } from "@react-three/drei";
 import * as THREE from "three";
 import { domains, type Domain } from "./domainData";
+import { FLOOR_Y, useDirector } from "./director";
 
-// ═══════════════════════════════════════════════════════
-// ERROR BOUNDARY
-// ═══════════════════════════════════════════════════════
-
-class CanvasErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="w-full h-full flex items-center justify-center">
-          <p className="text-sm font-mono" style={{ color: "#55556a" }}>
-            3D Engine unavailable
-          </p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
+/** Overshoot ease, so cards spring slightly past full height and settle. */
+function backOut(t: number) {
+  const c1 = 1.4;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -62,11 +41,16 @@ function DomainCard({
 }: DomainCardProps) {
   const groupRef = useRef<THREE.Group>(null);
   const isActive = index === activeIndex;
+  const director = useDirector();
 
   // Card dimensions
   const cardW = 2.6;
   const cardH = 3.2;
   const cardD = 0.15; // thickness gives it 3D look
+
+  // Lerped carousel layout, kept apart from the rendered transform so the
+  // "rise out of the floor" intro can be layered on top without fighting it.
+  const base = useRef<{ x: number; y: number; z: number; s: number; ry: number } | null>(null);
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
@@ -78,38 +62,35 @@ function DomainCard({
 
     const targetX = Math.sin(angle) * radius;
     const targetZ = Math.cos(angle) * depthSpread;
+    const targetY = isActive ? 0.1 : -0.15;
     const targetScale = isActive ? 1.0 : 0.72;
     const targetRotY = -angle * 0.35;
 
-    // Smooth lerp positions
-    groupRef.current.position.x = THREE.MathUtils.lerp(
-      groupRef.current.position.x,
-      targetX,
-      delta * 5
-    );
-    groupRef.current.position.z = THREE.MathUtils.lerp(
-      groupRef.current.position.z,
-      targetZ,
-      delta * 5
-    );
-    groupRef.current.position.y = THREE.MathUtils.lerp(
-      groupRef.current.position.y,
-      isActive ? 0.1 : -0.15,
-      delta * 4
-    );
-
-    // Scale
-    const s = groupRef.current.scale.x;
-    groupRef.current.scale.setScalar(
-      THREE.MathUtils.lerp(s, targetScale, delta * 6)
-    );
-
+    const b = (base.current ??= {
+      x: targetX,
+      y: targetY,
+      z: targetZ,
+      s: targetScale,
+      ry: targetRotY,
+    });
+    b.x = THREE.MathUtils.lerp(b.x, targetX, delta * 5);
+    b.z = THREE.MathUtils.lerp(b.z, targetZ, delta * 5);
+    b.y = THREE.MathUtils.lerp(b.y, targetY, delta * 4);
+    b.s = THREE.MathUtils.lerp(b.s, targetScale, delta * 6);
     // Rotation — face slightly toward camera
-    groupRef.current.rotation.y = THREE.MathUtils.lerp(
-      groupRef.current.rotation.y,
-      targetRotY,
-      delta * 4
-    );
+    b.ry = THREE.MathUtils.lerp(b.ry, targetRotY, delta * 4);
+
+    // Rise: the front card first, side cards just after. Scaling about the
+    // card centre while the centre climbs keeps its bottom edge on the floor.
+    const delay = isActive ? 0 : index < activeIndex ? 0.12 : 0.2;
+    const t = Math.min(1, Math.max(0, (director.riseT - delay) / 0.62));
+    const r = t <= 0 ? 0 : backOut(t);
+
+    const g = groupRef.current;
+    g.visible = r > 0.001;
+    g.position.set(b.x, FLOOR_Y + (b.y - FLOOR_Y) * r, b.z);
+    g.scale.setScalar(Math.max(0.0001, b.s * r));
+    g.rotation.y = b.ry;
   });
 
   // Colors — premium dark glass palette
@@ -396,7 +377,7 @@ function DomainCard({
 }
 
 // ═══════════════════════════════════════════════════════
-// CONNECTOR LINES
+// CONNECTOR LINES — the triangle traced on the floor; draws in with the cards
 // ═══════════════════════════════════════════════════════
 
 function ConnectorLines({
@@ -407,6 +388,8 @@ function ConnectorLines({
   const totalPanels = 3;
   const radius = 3.5;
   const depth = 3.0;
+  const director = useDirector();
+  const material = useRef<THREE.LineBasicMaterial>(null);
 
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
@@ -426,100 +409,32 @@ function ConnectorLines({
 
       const idx = i * 6;
       positions.array[idx] = Math.sin(angle1) * radius;
-      positions.array[idx + 1] = -1.6;
+      positions.array[idx + 1] = FLOOR_Y;
       positions.array[idx + 2] = Math.cos(angle1) * depth;
       positions.array[idx + 3] = Math.sin(angle2) * radius;
-      positions.array[idx + 4] = -1.6;
+      positions.array[idx + 4] = FLOOR_Y;
       positions.array[idx + 5] = Math.cos(angle2) * depth;
     }
 
     positions.needsUpdate = true;
+    if (material.current) {
+      material.current.opacity = 0.08 * Math.min(1, director.riseT * 1.5);
+    }
   });
 
   return (
     <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#00e5ff" transparent opacity={0.08} />
+      <lineBasicMaterial ref={material} color="#00e5ff" transparent opacity={0} />
     </lineSegments>
   );
 }
 
 // ═══════════════════════════════════════════════════════
-// CAMERA RIG — Mouse parallax
+// CAROUSEL RIG — the three cards and floor lines. Lights, camera and the
+// canvas itself belong to HeroStage, which places this rig in the layout.
 // ═══════════════════════════════════════════════════════
 
-function CameraRig() {
-  const { camera } = useThree();
-  const mouse = useRef({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      mouse.current.x = (e.clientX / window.innerWidth - 0.5) * 2;
-      mouse.current.y = (e.clientY / window.innerHeight - 0.5) * 2;
-    };
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, []);
-
-  useFrame((_, delta) => {
-    camera.position.x = THREE.MathUtils.lerp(
-      camera.position.x,
-      mouse.current.x * 0.4,
-      delta * 2
-    );
-    camera.position.y = THREE.MathUtils.lerp(
-      camera.position.y,
-      0.3 + mouse.current.y * 0.2,
-      delta * 2
-    );
-    camera.lookAt(0, 0, 0);
-  });
-
-  return null;
-}
-
-// ═══════════════════════════════════════════════════════
-// AMBIENT PARTICLES
-// ═══════════════════════════════════════════════════════
-
-function AmbientParticles() {
-  const pointsRef = useRef<THREE.Points>(null);
-  const count = 60;
-
-  const geometry = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const arr = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 18;
-      arr[i * 3 + 1] = (Math.random() - 0.5) * 10;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 14;
-    }
-    geo.setAttribute("position", new THREE.BufferAttribute(arr, 3));
-    return geo;
-  }, [count]);
-
-  useFrame((state) => {
-    if (!pointsRef.current) return;
-    pointsRef.current.rotation.y = state.clock.elapsedTime * 0.015;
-  });
-
-  return (
-    <points ref={pointsRef} geometry={geometry}>
-      <pointsMaterial
-        size={0.015}
-        color="#ffffff"
-        transparent
-        opacity={0.2}
-        sizeAttenuation
-      />
-    </points>
-  );
-}
-
-// ═══════════════════════════════════════════════════════
-// SCENE
-// ═══════════════════════════════════════════════════════
-
-function Scene({
+export function CarouselRig({
   activeIndex,
   setActiveIndex,
   onDomainClick,
@@ -528,9 +443,8 @@ function Scene({
   setActiveIndex: (i: number) => void;
   onDomainClick: (domain: Domain) => void;
 }) {
-  const initialRot = -1 * ((Math.PI * 2) / 3); // index 1 = Product Builds
-  const targetRotation = useRef(initialRot);
-  const currentRotation = useRef(initialRot);
+  const targetRotation = useRef(-activeIndex * ((Math.PI * 2) / 3));
+  const currentRotation = useRef(targetRotation.current);
   const isRotating = useRef(false);
 
   // Keep rotation in sync with activeIndex, whatever changed it (card or nav dot)
@@ -546,11 +460,7 @@ function Scene({
     (index: number) => {
       // Ignore hovers while a rotation is still animating
       if (isRotating.current) return;
-      if (index !== activeIndex) {
-        isRotating.current = true;
-        setActiveIndex(index);
-        targetRotation.current = -index * ((Math.PI * 2) / 3);
-      }
+      if (index !== activeIndex) setActiveIndex(index);
     },
     [activeIndex, setActiveIndex]
   );
@@ -562,13 +472,8 @@ function Scene({
   const handleClick = useCallback(
     (index: number) => {
       if (isRotating.current) return; // Also lock clicks during rotation
-      if (index === activeIndex) {
-        onDomainClick(domains[index]);
-      } else {
-        isRotating.current = true;
-        setActiveIndex(index);
-        targetRotation.current = -index * ((Math.PI * 2) / 3);
-      }
+      if (index === activeIndex) onDomainClick(domains[index]);
+      else setActiveIndex(index);
     },
     [activeIndex, onDomainClick, setActiveIndex]
   );
@@ -583,22 +488,12 @@ function Scene({
     // Unlock once rotation is close enough to target
     if (isRotating.current) {
       const diff = Math.abs(currentRotation.current - targetRotation.current);
-      if (diff < 0.05) {
-        isRotating.current = false;
-      }
+      if (diff < 0.05) isRotating.current = false;
     }
   });
 
   return (
     <>
-      <ambientLight intensity={0.5} />
-      <pointLight position={[5, 5, 5]} intensity={0.4} color="#ffffff" />
-      <pointLight position={[-4, 3, -3]} intensity={0.2} color="#00e5ff" />
-      <pointLight position={[4, -2, -3]} intensity={0.15} color="#a855f7" />
-
-      <CameraRig />
-      <AmbientParticles />
-
       {domains.map((domain, i) => (
         <DomainCard
           key={domain.id}
@@ -615,97 +510,5 @@ function Scene({
 
       <ConnectorLines currentRotation={currentRotation} />
     </>
-  );
-}
-
-// ═══════════════════════════════════════════════════════
-// TRIANGLE CAROUSEL — Exported component
-// ═══════════════════════════════════════════════════════
-
-interface TriangleCarouselProps {
-  onDomainClick?: (domain: Domain) => void;
-}
-
-export default function TriangleCarousel({
-  onDomainClick,
-}: TriangleCarouselProps) {
-  const [activeIndex, setActiveIndex] = useState(1); // Default: Product Builds
-
-  const handleDomainClick = useCallback(
-    (domain: Domain) => {
-      if (onDomainClick) {
-        onDomainClick(domain);
-      } else {
-        const el = document.getElementById(domain.sectionId);
-        if (el) el.scrollIntoView({ behavior: "smooth" });
-      }
-    },
-    [onDomainClick]
-  );
-
-  return (
-    <div className="w-full h-full flex flex-col">
-      {/* Canvas takes the space left after the nav dots, so the dots stay inside the hero box */}
-      <div className="flex-1 min-h-0">
-      <CanvasErrorBoundary>
-        <Canvas
-          camera={{ position: [0, 0.3, 8], fov: 42 }}
-          dpr={[1, 2]}
-          gl={{ antialias: true, alpha: true }}
-          style={{ background: "transparent" }}
-          fallback={
-            <div className="w-full h-full flex items-center justify-center">
-              <p className="text-xs font-mono" style={{ color: "#55556a" }}>
-                Loading 3D engine...
-              </p>
-            </div>
-          }
-        >
-          <Scene
-            activeIndex={activeIndex}
-            setActiveIndex={setActiveIndex}
-            onDomainClick={handleDomainClick}
-          />
-        </Canvas>
-      </CanvasErrorBoundary>
-      </div>
-
-      {/* Domain navigation dots */}
-      <div className="flex justify-center gap-3 sm:gap-8 mt-4 whitespace-nowrap">
-        {domains.map((domain, i) => (
-          <button
-            key={domain.id}
-            onClick={() => {
-              setActiveIndex(i);
-            }}
-            className="flex items-center gap-2.5 transition-all duration-500 group"
-            style={{
-              opacity: i === activeIndex ? 1 : 0.4,
-              transform: i === activeIndex ? "scale(1.05)" : "scale(1)",
-            }}
-            id={`domain-nav-${domain.id}`}
-          >
-            <span
-              className="w-2.5 h-2.5 rounded-full transition-all duration-500"
-              style={{
-                backgroundColor: domain.color,
-                boxShadow:
-                  i === activeIndex
-                    ? `0 0 12px ${domain.color}, 0 0 4px ${domain.color}`
-                    : "none",
-              }}
-            />
-            <span
-              className="text-[10px] sm:text-xs tracking-wider sm:tracking-widest font-mono transition-colors duration-500 uppercase"
-              style={{
-                color: i === activeIndex ? domain.color : "#55556a",
-              }}
-            >
-              {domain.label}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
